@@ -12,6 +12,9 @@ const headers = {
   'Vary': 'Origin'
 };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body),{status,headers});
+const sleep = (ms: number) => new Promise(resolve=>setTimeout(resolve,ms));
+// Long-poll: hold a 'get' until the room version changes, checking Postgres (cheap version-only query) every CHECK_MS.
+const HOLD_MS = 7000, CHECK_MS = 250;
 const hex = (bytes: Uint8Array) => Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
 
 async function database(operation: string, code: string, state: unknown = null, version: number | null = null) {
@@ -19,7 +22,8 @@ async function database(operation: string, code: string, state: unknown = null, 
     method:'POST', headers:{apikey:key!,Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:JSON.stringify({operation,room_code:code,room_state:state,expected_version:version})
   });
-  const result = await response.json();
+  let result;
+  try { result = await response.json(); } catch { throw new Error('Database response '+response.status); }
   if (!response.ok) {
     if (result.code==='P0001') throw new GameError(result.message);
     throw new Error('Database response '+response.status);
@@ -53,7 +57,7 @@ Deno.serve(async (request) => {
   if (request.method!=='POST') return reply({error:'请求方式无效'},405);
   try {
     const input=await readInput(request);
-    if (!input || !['create','join','get','start','lobby','leave','play','pass','tick','order','draw','combo','place','surrender'].includes(input.action)
+    if (!input || !['create','join','get','start','lobby','end','leave','play','tick','order','draw','combo','place','surrender'].includes(input.action)
         || typeof input.token!=='string' || !/^[0-9a-f]{64}$/.test(input.token)) throw new GameError('请求无效');
     if (input.action==='create' || input.action==='join') {
       if (typeof input.name!=='string') throw new GameError('请输入昵称');
@@ -72,8 +76,22 @@ Deno.serve(async (request) => {
       throw new GameError('暂时无法创建房间，请重试');
     }
     if (typeof input.code!=='string' || !/^[0-9A-F]{16}$/.test(input.code)) throw new GameError('房间码无效');
+    if (input.action==='get' && input.wait===true && Number.isInteger(input.knownVersion)) {
+      const until=Date.now()+HOLD_MS;
+      try {
+        while (Date.now()<until) {
+          const version=await database('version',input.code);
+          if (version===null || version>input.knownVersion) break; // versions only grow
+          await sleep(CHECK_MS);
+        }
+      } catch (error) {
+        if (!(error instanceof GameError)) throw error; // older SQL without the 'version' operation: fall through to a normal read
+      }
+    }
+    let known: any = null;
     for (let attempt=0;attempt<15;attempt++) {
-      const state=await database('read',input.code);
+      const state=known ?? await database('read',input.code);
+      known=null;
       if (!state) throw new GameError('找不到房间或房间已过期');
       const before=state.version;
       const result=change(state,guest,input,Date.now());
@@ -85,11 +103,13 @@ Deno.serve(async (request) => {
       }
       if (result.deleted) {
         if (await database('delete',input.code,null,before)) return reply({left:true});
-      } else if (await database('write',input.code,state,before)) {
-        return reply(result.left?{left:true}:view(state,result.index,Date.now()));
+      } else {
+        const written=await database('write',input.code,state,before);
+        if (written && !written.conflict) return reply(result.left?{left:true}:view(state,result.index,Date.now()));
+        known=written?.conflict ?? null; // newer SQL hands back the current row on a version clash, saving one read
       }
-      const scopedReaction=Number.isInteger(input.effectId) && (input.action==='pass'||(input.action==='play'&&input.card==='nope'));
-      if (!scopedReaction && ['draw','play','pass','tick','order','combo','place','surrender'].includes(input.action)) throw new GameError('对局已更新，请重试');
+      const scopedReaction=Number.isInteger(input.effectId) && input.action==='play' && input.card==='nope';
+      if (!scopedReaction && ['draw','play','tick','order','combo','place','surrender'].includes(input.action)) throw new GameError('对局已更新，请重试');
     }
     throw new GameError('房间操作较忙，请重试');
   } catch (error) {

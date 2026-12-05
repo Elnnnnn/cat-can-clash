@@ -383,3 +383,27 @@ button:not(.primary):not(.card):not(.deck-button) { background: #202a25; }
   }
   .reaction-actions strong { font-size: .81rem; }
 }
+
+.defuse-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.defuse-head small { color: var(--pink); white-space: nowrap; }
+.placement-quick { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.placement-quick input { width: 84px; min-height: 40px; text-align: center; }
+.placement-quick button { min-height: 40px; }
+#end-round { border-color: var(--pink); }
+@media (max-width: 540px) {
+  .defuse-panel {
+    position: sticky;
+    bottom: 6px;
+    z-index: 30;
+    box-shadow: 0 3px 12px #0009;
+  }
+}
+
+.reaction-hint, .reaction-note { flex-basis: 100%; margin: 0; font-size: .78rem; }
+.reaction-hint { color: var(--muted); }
+.reaction-note { color: var(--pink); font-weight: 700; }
+.reaction-note:empty { display: none; }
+
+.play-reason { margin: 6px 0 0; font-size: .82rem; color: var(--pink); }
+.play-reason:empty { display: none; }
+.primary:disabled { background: #4b4434; border-color: #6a5f48; color: #cbbf9f; opacity: 1; }

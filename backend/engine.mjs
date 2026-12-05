@@ -115,30 +115,29 @@ function targetPlayer(state,index,target) {
   return state.players[target];
 }
 function queue(state,effect,now) {
-  state.pending={...effect,id:state.version+1,count:0,lastActor:state.actor,passes:[]};
+  state.pending={...effect,id:state.version+1,count:0,lastActor:state.actor};
   state.phase='nope';
   state.deadline=now+NOPE_MS;
 }
 function effectId(state) {
   return state.pending.id??state.version-state.pending.count;
 }
-function finishPassedWindow(state,now) {
-  const {lastActor=state.actor,passes=[]}=state.pending;
-  if(state.players.every((player,index)=>!alive(player)||index===lastActor||passes.includes(index))) resolve(state,now);
-}
 function play(state,player,index,input,now) {
   const card=input.card;
   if(!player.hand.includes(card)) fail('你的手里没有这张牌');
   if(state.phase==='nope') {
     if(card!=='nope') fail('当前正在等待否决');
-    if(state.pending.passes?.includes(index)) fail('你已放行本次响应');
+    if(Number.isInteger(input.window) && (state.pending.count-input.window)%2!==0) {
+      const first=state.players[state.pending.lastActor]?.name??'有人';
+      fail(state.pending.count%2?first+' 比你先否决了这张牌，效果已经被取消。否决牌还在你手里，没有用掉。'
+        :first+' 已经先反制了那张否决，效果恢复生效。否决牌还在你手里，没有用掉。');
+    }
     player.hand.splice(player.hand.indexOf(card),1);
     state.pending.id=effectId(state);
     state.pending.count++;
     state.pending.lastActor=index;
-    state.pending.passes=[];
     state.deadline=now+NOPE_MS;
-    note(state,player.name+' 打出否决。');
+    note(state,player.name+(state.pending.count%2?' 打出否决。':' 打出否决，反制了上一张否决。'));
     return;
   }
   if(state.phase!=='turn' || state.actor!==index || state.looking) fail('当前无法出这张牌');
@@ -150,7 +149,11 @@ function play(state,player,index,input,now) {
     if(card==='trade' && (!target.hand.length || player.hand.length<2)) fail('双方都需要有一张可交换的牌');
   }
   player.hand.splice(player.hand.indexOf(card),1);
-  note(state,player.name+' 打出了'+names[card]+'。');
+  if(card==='attack') {
+    const next=nextLive(state,index);
+    note(state,player.name+' 打出了攻击，'+state.players[next].name+' 将连续行动 '+(2+(state.attacked?state.remaining:0))+' 回合（待结算）。');
+  } else if(['trade','choose'].includes(card)) note(state,player.name+' 对 '+state.players[input.target].name+' 打出了'+names[card]+'。');
+  else note(state,player.name+' 打出了'+names[card]+'。');
   queue(state,{card,target:input.target},now);
 }
 function combo(state,player,index,input,now) {
@@ -166,7 +169,7 @@ function combo(state,player,index,input,now) {
     if(slots.length===3 && !CARDS.includes(input.choice)) fail('请指定要拿的牌名');
   }
   for(const slot of [...slots].sort((a,b)=>b-a)) player.hand.splice(slot,1);
-  note(state,player.name+' 打出了 '+slots.length+' 张猫猫卡组合。');
+  note(state,player.name+(slots.length===5?' 打出了五种猫兑换。':' 对 '+state.players[input.target].name+' 打出了 '+slots.length+' 张猫猫卡组合。'));
   queue(state,{card:'combo',size:slots.length,target:input.target,choice:input.choice},now);
 }
 function resolveCombo(state,effect) {
@@ -214,10 +217,10 @@ function resolve(state,now) {
 function activeAction(state,index,input,now) {
   const {action}=input;
   if(!['turn','nope','defuse'].includes(state.phase)) fail('当前没有进行中的对局');
-  const reaction=action==='pass' || (action==='play' && input.card==='nope');
+  const reaction=action==='play' && input.card==='nope';
   if(reaction && Number.isInteger(input.effectId)) {
-    if(state.phase!=='nope' || input.effectId!==effectId(state)) fail('这张牌已经结算');
-    if(action==='pass' && input.window!==state.pending.count) fail('有人打出了新否决，请查看最新牌效');
+    if(state.phase!=='nope' || input.effectId!==effectId(state))
+      fail('来不及了，这张牌已经结算。否决牌还在你手里，没有用掉。');
   } else if(input.version!==state.version) fail('对局已更新，请重试');
   const timed=state.phase!=='turn';
   if(action==='tick') {
@@ -228,16 +231,8 @@ function activeAction(state,index,input,now) {
     return;
   }
   const player=state.players[index];
-  if(!alive(player) || (timed && now>=state.deadline)) fail('当前无法操作');
-  if(action==='pass') {
-    if(state.phase!=='nope' || !Number.isInteger(input.effectId)) fail('当前没有可放行的效果');
-    const pending=state.pending;
-    pending.id=effectId(state);
-    pending.passes??=[];
-    if(!pending.passes.includes(index)) pending.passes.push(index);
-    finishPassedWindow(state,now);
-    return;
-  }
+  if(!alive(player)) fail('当前无法操作');
+  if(timed && now>=state.deadline) fail(reaction?'来不及了，响应时间已到。'+'否决牌还在你手里，没有用掉。':'时间已到，当前无法操作。');
   if(action==='play') {play(state,player,index,input,now);return;}
   if(state.actor!==index) fail('请等待你的回合');
   if(state.phase==='defuse') {
@@ -262,13 +257,14 @@ export function change(state,guest,input,now) {
   let index=state.players.findIndex(p=>present(p) && p.guest===guest);
   if(action==='join') {
     if(index>=0) return {unchanged:true,index};
-    if(state.phase!=='lobby') fail('游戏已经开始，请等待下一场');
+    if(!['lobby','finished'].includes(state.phase)) fail('对局进行中，请等这一局结束后再加入');
     if(state.players.some(p=>present(p)&&p.name.toLowerCase()===input.name.toLowerCase())) fail('这个昵称已被使用');
-    index=state.players.findIndex(p=>p.left);
+    // after a finished round, keep the winner's seat so the result screen still names the right player
+    index=state.players.findIndex((p,i)=>p.left && !(state.phase==='finished' && i===state.winner));
     if(index<0) index=state.players.length;
     if(index>=15) fail('房间已满（最多 15 人）');
     state.players[index]=freshPlayer(input.name,guest);
-    note(state,input.name+' 加入了房间。');
+    note(state,input.name+' 加入了房间'+(state.phase==='finished'?'，将参加下一局。':'。'));
   } else {
     if(index<0) fail('请先加入这个房间');
     if(action==='get') return {unchanged:true,index};
@@ -281,10 +277,13 @@ export function change(state,guest,input,now) {
       if(state.host<0) return {deleted:true};
       if(['turn','nope','defuse'].includes(state.phase) &&
         (state.actor===index || state.players.filter(alive).length<=1)) advance(state,false);
-      else if(state.phase==='nope') finishPassedWindow(state,now);
     } else if(action==='start') {
       if(state.host!==index || !['lobby','finished'].includes(state.phase)) fail('只有房主可以开局');
       start(state);
+    } else if(action==='end') {
+      if(state.host!==index || !['turn','nope','defuse'].includes(state.phase)) fail('只有房主可以在对局中结束本局');
+      Object.assign(state,{phase:'finished',winner:null,actor:null,deadline:null,pending:null,looking:false});
+      note(state,'房主结束了本局。');
     } else if(action==='lobby') {
       if(state.host!==index || state.phase!=='finished') fail('只有房主可以在结算后返回大厅');
       for(const player of state.players) {player.hand=[];player.life=1;}
@@ -308,6 +307,6 @@ export function view(state,index,now) {
     pending:pending?{id:effectId(state),window:pending.count,name:pending.card==='combo'?pending.size+' 张猫猫卡组合':names[pending.card],
       canceled:pending.count%2===1,target:alive(players[pendingTarget])?pendingTarget:null,
       rounds:pending.card==='attack'?2+(state.attacked?state.remaining:0):null,
-      passed:pending.passes?.includes(index)??false,canPass:index!==(pending.lastActor??state.actor)}:null,
+      }:null,
     players:players.map(p=>({name:p.name,life:p.life,left:p.left,cards:p.hand.length}))};
 }
