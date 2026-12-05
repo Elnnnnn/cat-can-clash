@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#241c39">
-<title>罐头危机 · Cat Can Clash</title>
+<title>Exploding Kitten · 中文网页游戏</title>
 <style>
 :root{color-scheme:dark;--ink:#1b142a;--table:#2c2245;--line:#58496e;--cream:#fff1d3;--muted:#d4c4e3;--gold:#ffc96e;--mint:#aaf0be;--pink:#ff91ad}
 *{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;color:var(--cream);background:radial-gradient(ellipse at 50% 0,#44305f 0%,var(--ink) 68%);min-height:100svh}button{font:inherit;cursor:pointer}button:focus-visible,summary:focus-visible{outline:3px solid #fff3a2;outline-offset:4px}button:disabled{cursor:default}.shell{width:min(940px,100% - 36px);margin:auto}.nav{height:69px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);gap:12px}.brand{font-weight:850;letter-spacing:.1em}.brand span{color:var(--gold);margin-right:9px}.nav button{padding:7px 13px}.outline{border:1px solid var(--line);border-radius:10px;background:#261c3b;color:var(--cream)}.outline:hover{border-color:var(--gold)}
@@ -13,13 +13,62 @@
 .tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px auto 0;width:min(620px,100%)}.tool{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;min-height:59px}.tool span{font-size:.71rem;color:var(--muted)}.tool[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--ink)}.tool[aria-pressed=true] span{color:var(--ink)}.tool:disabled{opacity:.55}.result{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;border-radius:12px;background:var(--cream);color:var(--ink);padding:10px 14px}.result[hidden]{display:none}.result button{background:var(--ink);color:var(--cream);border:0;border-radius:9px;padding:7px 13px;white-space:nowrap}.feed{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-bottom:22px}.panel{padding:12px 15px;border:1px solid var(--line);border-radius:14px;background:#261c3b}.panel h2,.panel summary{font-weight:800;font-size:.92rem;margin:0}.panel summary{cursor:pointer}.panel p,.panel ol{color:var(--muted);font-size:.8rem;margin:6px 0 0}.panel ol{list-style:none;padding:0}.panel li+li{margin-top:3px}.stats{display:block;color:var(--muted);font-size:.77rem;margin-top:5px}
 @media(max-width:550px){.hero{padding:24px 0 17px}.hero p{font-size:.88rem}.nav{height:52px}.nav button{font-size:.81rem}.scoreboard{gap:8px}.player{padding:9px;gap:7px}.avatar{width:33px;font-size:21px;border-radius:8px}.profile strong{font-size:.84rem}.meter{display:block;font-size:.72rem}.hearts{display:block}.table{margin:11px 0}.can{min-height:113px}.can .can-icon{width:39px;height:39px;font-size:22px}.feed{gap:8px;grid-template-columns:1fr}.table-head small{font-size:.75rem}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+
+[hidden]{display:none!important}.hero h1{font-size:clamp(34px,8vw,82px);letter-spacing:0}.mode-switch{display:flex;gap:8px;justify-content:center;margin:0 0 18px}.mode-switch button,.room-actions button,.primary{padding:8px 15px;min-height:42px}.mode-switch [aria-pressed=true],.primary{background:var(--gold);color:var(--ink);border:1px solid var(--gold);font-weight:800;border-radius:10px}.primary:disabled{opacity:.5}.entry{width:min(500px,100%);margin-inline:auto;padding:22px clamp(16px,5vw,34px)}.entry h2{margin:0;font-size:1.35rem}.entry p{margin:5px 0 18px;color:var(--muted)}.entry form{display:grid;gap:8px}.entry label{font-size:.92rem;font-weight:700}.entry label small{font-weight:400;color:var(--muted)}.entry input,#invite-fallback{width:100%;font:inherit;min-height:44px;color:var(--cream);border:1px solid var(--line);background:#251b39;border-radius:9px;padding:8px 11px;margin-bottom:6px}.room-actions{display:flex;gap:7px;flex-wrap:wrap}.room-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;background:#302547;padding:9px 13px}.room-bar small{display:block;color:var(--muted)}#room-code{font-family:ui-monospace,monospace;font-size:.88rem;color:var(--gold);white-space:nowrap}.room-table p{margin:4px 0 12px}.room-table .cans{padding-bottom:4px}.roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px}.roster .player{display:block;padding:8px 10px}.roster strong{display:block;overflow-wrap:anywhere;font-size:.86rem}.roster .out{opacity:.55}.room-feed{margin-top:13px}.online-message{text-align:center;color:var(--muted);font-size:.85rem;min-height:1.3em}.online-message[data-error=true]{color:var(--pink)}#invite-fallback{margin-top:8px}
+@media(max-width:420px){.roster{grid-template-columns:repeat(2,minmax(0,1fr))}.room-actions button{padding:7px 11px}.entry p{font-size:.91rem}}
 </style>
 </head>
 <body>
 <div class="shell">
-  <header class="nav"><div class="brand"><span aria-hidden="true">✦</span>CAT CAN CLASH</div><button class="outline" id="reset">新一局</button></header>
+  <header class="nav"><div class="brand"><span aria-hidden="true">✦</span>EXPLODING KITTEN</div><button class="outline" id="reset" hidden>新一局</button></header>
   <main>
-    <div class="hero"><h1>罐头危机</h1><p>和电脑猫抢鱼。先集齐 5 条，或撑到对手先出局。</p></div>
+    <div class="hero"><h1>Exploding Kitten</h1><p>中文开罐对战</p></div>
+    <nav class="mode-switch" aria-label="游戏模式">
+      <button class="outline" id="online-mode" aria-pressed="true">好友联机</button>
+      <button class="outline" id="solo-mode" aria-pressed="false">单人练习</button>
+    </nav>
+    <section id="online-game" aria-label="好友联机">
+      <div id="room-entry" class="table entry">
+        <h2>好友房间</h2>
+        <p>2–15 人轮流开罐。填个昵称，就能邀请朋友一起玩。</p>
+        <form id="room-form">
+          <label for="guest-name">昵称</label>
+          <input id="guest-name" maxlength="18" autocomplete="nickname" required placeholder="你的猫咪名字">
+          <label for="invite-code">房间码 <small>创建房间时可留空</small></label>
+          <input id="invite-code" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="输入朋友发来的房间码">
+          <div class="room-actions"><button class="primary" value="create" type="submit">创建房间</button><button class="outline" value="join" type="submit">加入房间</button></div>
+        </form>
+      </div>
+      <section id="room-game" hidden>
+        <div class="room-bar">
+          <div><strong>房间 <span id="room-code"></span></strong><small id="player-count"></small></div>
+          <div class="room-actions"><button class="outline" id="copy-invite">复制邀请</button><button class="outline" id="leave-room">退出</button></div>
+        </div>
+        <input id="invite-fallback" aria-label="邀请链接" readonly hidden>
+        <div class="table room-table">
+          <div class="table-head"><strong id="room-phase"></strong><small id="room-counter"></small></div>
+          <p id="room-status"></p>
+          <div id="room-controls" hidden>
+            <div class="cans">
+              <button class="can room-can" data-slot="0"></button><button class="can room-can" data-slot="1"></button><button class="can room-can" data-slot="2"></button>
+            </div>
+            <div class="tools" aria-label="联机道具">
+              <button class="tool outline room-tool" data-tool="scan" aria-pressed="false"><b>🔎 探路</b><span></span></button>
+              <button class="tool outline room-tool" data-tool="swap" aria-pressed="false"><b>🔄 换罐</b><span></span></button>
+              <button class="tool outline room-tool" data-tool="shield" aria-pressed="false"><b>🛡️ 护盾</b><span></span></button>
+            </div>
+          </div>
+          <button class="primary" id="start-room" hidden>开始游戏</button>
+        </div>
+        <div id="roster" class="roster" aria-label="玩家和分数"></div>
+        <div class="feed room-feed">
+          <section class="panel"><h2>房间记录</h2><ol id="room-history"></ol></section>
+          <details class="panel"><summary>怎么玩</summary><p>每回合开一罐。鱼罐加 1 条鱼，辣椒罐扣 1 点生命，空罐直接交给下家。每回合最多用一个道具。每回合 35 秒，超时会随机开一罐。先集齐 5 条鱼或成为最后一名存活玩家，就能赢。</p></details>
+        </div>
+      </section>
+      <p id="online-message" role="status" class="online-message"></p>
+    </section>
+    <section id="solo-game" aria-label="单人练习" hidden>
     <section class="scoreboard" aria-label="比分">
       <div class="player" id="human"><div class="avatar" aria-hidden="true">😺</div><div class="profile"><strong>你</strong><div class="meter"></div></div></div>
       <div class="player" id="bot"><div class="avatar" aria-hidden="true">😼</div><div class="profile"><strong>电脑猫</strong><div class="meter"></div></div></div>
@@ -42,13 +91,14 @@
       <details class="panel"><summary>怎么玩</summary><p>每回合开一罐。鱼罐加 1 条鱼，辣椒罐扣 1 点生命，空罐直接交给下家。每回合最多用一个道具。探路能看一罐，换罐把一罐换到库存底，护盾挡住本回合选中那罐里的辣椒。</p></details>
     </div>
     <p class="stats" id="stats"></p>
+    </section>
   </main>
 </div>
 <script>
 'use strict';
 const byId = (id) => document.getElementById(id);
-const cans = Array.from(document.querySelectorAll('.can'));
-const toolButtons = Array.from(document.querySelectorAll('.tool'));
+const cans = Array.from(byId('solo-game').querySelectorAll('.can'));
+const toolButtons = Array.from(byId('solo-game').querySelectorAll('.tool'));
 const contents = {
   fish: { icon:'🐟', name:'鱼罐', effect:'获得 1 条鱼' },
   chili: { icon:'🌶️', name:'辣椒罐', effect:'扣 1 点生命' },
@@ -204,5 +254,6 @@ byId('reset').addEventListener('click',() => {
 byId('replay').addEventListener('click',() => { newGame(); cans[0].focus(); });
 newGame();
 </script>
+<script src="./multiplayer.js" defer></script>
 </body>
 </html>
