@@ -22,7 +22,8 @@ async function database(operation: string, code: string, state: unknown = null, 
     method:'POST', headers:{apikey:key!,Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:JSON.stringify({operation,room_code:code,room_state:state,expected_version:version})
   });
-  const result = await response.json();
+  let result;
+  try { result = await response.json(); } catch { throw new Error('Database response '+response.status); }
   if (!response.ok) {
     if (result.code==='P0001') throw new GameError(result.message);
     throw new Error('Database response '+response.status);
@@ -80,7 +81,7 @@ Deno.serve(async (request) => {
       try {
         while (Date.now()<until) {
           const version=await database('version',input.code);
-          if (version!==input.knownVersion) break;
+          if (version===null || version>input.knownVersion) break; // versions only grow
           await sleep(CHECK_MS);
         }
       } catch (error) {

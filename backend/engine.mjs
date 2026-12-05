@@ -270,7 +270,8 @@ export function change(state,guest,input,now) {
     if(index>=0) return {unchanged:true,index};
     if(!['lobby','finished'].includes(state.phase)) fail('对局进行中，请等这一局结束后再加入');
     if(state.players.some(p=>present(p)&&p.name.toLowerCase()===input.name.toLowerCase())) fail('这个昵称已被使用');
-    index=state.players.findIndex(p=>p.left);
+    // after a finished round, keep the winner's seat so the result screen still names the right player
+    index=state.players.findIndex((p,i)=>p.left && !(state.phase==='finished' && i===state.winner));
     if(index<0) index=state.players.length;
     if(index>=15) fail('房间已满（最多 15 人）');
     state.players[index]=freshPlayer(input.name,guest);

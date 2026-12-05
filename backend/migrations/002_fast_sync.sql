@@ -1,5 +1,6 @@
 -- Run once in the Supabase SQL editor (safe to run before or after deploying the new edge function).
 -- Adds a version-only read for long-polling, and returns the current row when a write loses a version race.
+-- New rooms expire after 1 hour until someone joins or plays (any write extends to 8 hours).
 create or replace function public.fuse_cat_deck_room(
   operation text, room_code text, room_state jsonb default null, expected_version integer default null
 ) returns jsonb language plpgsql security invoker set search_path = '' as $$
@@ -22,7 +23,7 @@ begin
           where r.state->'players'->0->>'guest'=room_state->'players'->0->>'guest') >= 5 then
       raise exception '房间创建已达上限，请加入已有房间';
     end if;
-    insert into exploding_kitten.deck_rooms values(room_code,1,room_state,clock_timestamp()+interval '8 hours')
+    insert into exploding_kitten.deck_rooms values(room_code,1,room_state,clock_timestamp()+interval '1 hour')
       on conflict do nothing;
     if found then return room_state; end if;
     return null;

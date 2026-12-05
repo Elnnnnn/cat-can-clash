@@ -32,7 +32,7 @@ begin
           where r.state->'players'->0->>'guest'=room_state->'players'->0->>'guest') >= 5 then
       raise exception '房间创建已达上限，请加入已有房间';
     end if;
-    insert into exploding_kitten.deck_rooms values(room_code,1,room_state,clock_timestamp()+interval '8 hours')
+    insert into exploding_kitten.deck_rooms values(room_code,1,room_state,clock_timestamp()+interval '1 hour')
       on conflict do nothing;
     if found then return room_state; end if;
     return null;
