@@ -1,65 +1,95 @@
+import { change, GameError, lobby, view } from './engine.mjs';
+
 const origin = 'https://elnnnnn.github.io';
 const url = Deno.env.get('SUPABASE_URL');
-const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+const headers = {
+  'Access-Control-Allow-Origin': origin,
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'content-type',
+  'Cache-Control': 'no-store',
+  'Content-Type': 'application/json; charset=utf-8',
+  'Vary': 'Origin'
+};
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body),{status,headers});
+const hex = (bytes: Uint8Array) => Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+
+async function database(operation: string, code: string, state: unknown = null, version: number | null = null) {
+  const response = await fetch(url+'/rest/v1/rpc/fuse_cat_room',{
+    method:'POST', headers:{apikey:key!,Authorization:'Bearer '+key,'Content-Type':'application/json'},
+    body:JSON.stringify({operation,room_code:code,room_state:state,expected_version:version})
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    if (result.code==='P0001') throw new GameError(result.message);
+    throw new Error('Database response '+response.status);
+  }
+  return result;
+}
+
+async function readInput(request: Request) {
+  if (!request.body) throw new GameError('请求无效');
+  const reader=request.body.getReader();
+  const decoder=new TextDecoder();
+  let length=0;
+  let text='';
+  while (true) {
+    const {done,value}=await reader.read();
+    if (done) break;
+    length+=value.byteLength;
+    if (length>4096) {
+      await reader.cancel();
+      throw new GameError('请求过长');
+    }
+    text+=decoder.decode(value,{stream:true});
+  }
+  return JSON.parse(text+decoder.decode());
+}
 
 Deno.serve(async (request) => {
-  const headers = {
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'content-type',
-    'Cache-Control': 'no-store',
-    'Content-Type': 'application/json; charset=utf-8',
-    'Vary': 'Origin'
-  };
-  const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
-  const requestOrigin = request.headers.get('origin');
-  if (requestOrigin && requestOrigin !== origin) return reply({error:'来源无效'},403);
-  if (request.method === 'OPTIONS') return new Response(null,{status:204,headers});
-  if (request.method !== 'POST') return reply({error:'请求方式无效'},405);
-
+  const requestOrigin=request.headers.get('origin');
+  if (requestOrigin && requestOrigin!==origin) return reply({error:'来源无效'},403);
+  if (request.method==='OPTIONS') return new Response(null,{status:204,headers});
+  if (request.method!=='POST') return reply({error:'请求方式无效'},405);
   try {
-    if (!request.body) return reply({error:'请求无效'},400);
-    const reader = request.body.getReader();
-    const decoder = new TextDecoder();
-    let size = 0;
-    let raw = '';
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      size += chunk.value.byteLength;
-      if (size > 4096) {
-        await reader.cancel();
-        return reply({error:'请求过长'},413);
+    const input=await readInput(request);
+    if (!input || !['create','join','get','start','leave','play','tick','order','draw'].includes(input.action)
+        || typeof input.token!=='string' || !/^[0-9a-f]{64}$/.test(input.token)) throw new GameError('请求无效');
+    if (input.action==='create' || input.action==='join') {
+      if (typeof input.name!=='string') throw new GameError('请输入昵称');
+      input.name=input.name.trim();
+      if (!input.name || [...input.name].length>18 || /[\u0000-\u001f\u007f]/u.test(input.name)) throw new GameError('昵称须为 1–18 个字符');
+    }
+    if (input.action==='play' && typeof input.card!=='string') throw new GameError('请选择一张牌');
+    if (!Number.isInteger(input.target)) input.target=null;
+    const guest=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input.token))));
+    if (input.action==='create') {
+      for (let attempt=0;attempt<3;attempt++) {
+        const code=hex(crypto.getRandomValues(new Uint8Array(8))).toUpperCase();
+        const state=lobby(code,guest,input.name);
+        if (await database('create',code,state)) return reply(view(state,0,Date.now()));
       }
-      raw += decoder.decode(chunk.value,{stream:true});
+      throw new GameError('暂时无法创建房间，请重试');
     }
-    const data = JSON.parse(raw+decoder.decode());
-    if (!data || typeof data !== 'object' || !['create','join','get','start','move','timeout','leave'].includes(data.action) ||
-      typeof data.token !== 'string' || !/^[0-9a-f]{64}$/.test(data.token)) return reply({error:'请求无效'},400);
-    const values = {
-      action:data.action,
-      guest_token:data.token,
-      room_code:typeof data.code === 'string' ? data.code : null,
-      nickname:typeof data.name === 'string' ? data.name : null,
-      slot:Number.isInteger(data.slot) ? data.slot : null,
-      tool:typeof data.tool === 'string' ? data.tool : null,
-      expected:Number.isInteger(data.version) ? data.version : null
-    };
-    const response = await fetch(url+'/rest/v1/rpc/exploding_kitten_room',{
-      method:'POST',
-      headers:{apikey:serviceKey!,Authorization:'Bearer '+serviceKey,'Content-Type':'application/json'},
-      body:JSON.stringify(values)
-    });
-    const result = await response.json();
-    if (!response.ok) {
-      if (result.code === 'P0001') return reply({error:result.message},400);
-      console.error('Game database error:',result.code);
-      return reply({error:'房间服务暂时不可用'},502);
+    if (typeof input.code!=='string' || !/^[0-9A-F]{16}$/.test(input.code)) throw new GameError('房间码无效');
+    for (let attempt=0;attempt<15;attempt++) {
+      const state=await database('read',input.code);
+      if (!state) throw new GameError('找不到房间或房间已过期');
+      const before=state.version;
+      const result=change(state,guest,input,Date.now());
+      if (result.unchanged) return reply(view(state,result.index,Date.now()));
+      if (result.deleted) {
+        if (await database('delete',input.code,null,before)) return reply({left:true});
+      } else if (await database('write',input.code,state,before)) {
+        return reply(result.left?{left:true}:view(state,result.index,Date.now()));
+      }
+      if (['draw','play','tick','order'].includes(input.action)) throw new GameError('对局已更新，请重试');
     }
-    return reply(result);
+    throw new GameError('房间操作较忙，请重试');
   } catch (error) {
+    if (error instanceof GameError) return reply({error:error.message},400);
     if (error instanceof SyntaxError) return reply({error:'请求格式无效'},400);
-    console.error('Game service error:',error instanceof Error ? error.name : 'unknown');
+    console.error('Card room failed:',error instanceof Error?error.name:'unknown');
     return reply({error:'房间服务暂时不可用'},502);
   }
 });

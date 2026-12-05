@@ -1,254 +1,283 @@
 (() => {
   'use strict';
-  const endpoint = 'https://yytyntrgqkddfsliooke.supabase.co/functions/v1/exploding-kitten-room';
-  const el = (id) => document.getElementById(id);
-  const cans = Array.from(document.querySelectorAll('.room-can'));
-  const tools = Array.from(document.querySelectorAll('.room-tool'));
-  const inviteCode = new URL(location.href).searchParams.get('room')?.toUpperCase();
-  const prompts = {scan:'挑一罐查看，随后再决定开哪罐。',swap:'挑一罐换掉，随后再开罐。',shield:'选择要用护盾打开的罐头。'};
-  const tiles = {fish:['🐟','鱼罐','获得 1 条鱼'],chili:['🌶️','辣椒罐','扣 1 点生命'],empty:['🫙','空罐','没有收获']};
-  const validCode = (code) => /^[0-9A-F]{16}$/.test(code ?? '');
-  const displayCode = (code) => code.match(/.{4}/g).join('-');
-  const normalizeCode = (code) => code.replace(/[\s-]/g,'').toUpperCase();
+  const endpoint='https://yytyntrgqkddfsliooke.supabase.co/functions/v1/fuse-cat-room';
+  const el=(id)=>document.getElementById(id);
+  const tactics=['order','bottom','reverse','choose','bury','trade'];
+  const cards={
+    order:['🔀','调序','战术牌。私下查看牌堆顶两张，选择保留或交换，然后抽牌。'],
+    bottom:['↪','绕底','战术牌。立即从牌堆底抽一张，照常结算这张牌。'],
+    reverse:['↻','折返','战术牌。改变后续的轮转方向，再照常抽牌。'],
+    choose:['🎯','点名','战术牌。指定一位其他存活玩家接下一回合。你仍需先抽牌并结算可能出现的爆弹。'],
+    bury:['⬇','沉底','战术牌。把牌堆顶的一张盖着移到牌堆底，再抽新的顶牌。'],
+    trade:['⇄','交换','战术牌。选一位其他存活玩家，你们各随机交出一张手牌给对方。'],
+    cool:['❄','冷却','反应牌。爆弹倒计时中，任何存活玩家都可让威力减 1。威力变为 0 时，危机立即解除。'],
+    relay:['⚡','转接','反应牌。你持有引线时，可把它交给下一个存活玩家，计时继续。一次危机最多转接两次。'],
+    heat:['✹','加压','反应牌。引线在别人手上时，可以让爆弹威力加 1。每位玩家每次危机限一次，威力最高 3。'],
+    spark:['💣','爆弹','事件牌。抽到时触发 15 秒公开倒计时，初始威力为 1。'],
+    flare:['🔥','高压爆弹','事件牌。抽到时触发 15 秒公开倒计时，初始威力为 2。']
+  };
+  const normalize=(code)=>code.replace(/[\s-]/g,'').toUpperCase();
+  const valid=(code)=>/^[0-9A-F]{16}$/.test(code??'');
+  const display=(code)=>code.match(/.{4}/g).join('-');
+  const invite=normalize(new URL(location.href).searchParams.get('room')??'');
+  const key=(name)=>'fuse-cat-'+name;
+  function read(name) { try { return localStorage.getItem(key(name)); } catch { return null; } }
+  function save(name,value) { try {
+    if (value===null) localStorage.removeItem(key(name));
+    else localStorage.setItem(key(name),value);
+  } catch {} }
 
-  function read(key) { try { return localStorage.getItem('ek-'+key); } catch { return null; } }
-  function save(key,value) {
-    try {
-      if (value === null) localStorage.removeItem('ek-'+key);
-      else localStorage.setItem('ek-'+key,value);
-    } catch {}
-  }
-
-  let token = read('guest');
-  if (!/^[0-9a-f]{64}$/.test(token ?? '')) {
-    token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2,'0')).join('');
+  let token=read('guest');
+  if (!/^[0-9a-f]{64}$/.test(token??'')) {
+    token=Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('');
     save('guest',token);
   }
-  let room = null;
-  let busy = false;
-  let reading = false;
-  let online = true;
-  let mode = null;
-  let deadlineAt = 0;
-  let timeoutRetryAt = 0;
-  let pollFailures = 0;
-  let flash = '';
+  let room=null;
+  let busy=false;
+  let reading=false;
+  let selected=null;
+  let target='';
+  let localDeadline=0;
+  let retryAt=0;
+  let failures=0;
 
-  function message(text, error = false) {
-    el('online-message').textContent = text;
-    el('online-message').dataset.error = String(error);
+  function message(text,error=false) {
+    el('message').textContent=text;
+    el('message').dataset.error=String(error);
   }
 
-  async function call(action, values = {}) {
-    const response = await fetch(endpoint,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action,token,...values}),
-      signal:AbortSignal.timeout(9500)
-    });
-    const result = await response.json();
-    if (result.error) throw new Error(result.error);
-    if (!response.ok || !result) throw new Error('房间服务暂时不可用');
-    return result;
+  async function request(action,values={}) {
+    const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action,token,...values}),signal:AbortSignal.timeout(10000)});
+    const data=await response.json();
+    if (data?.error) throw new Error(data.error);
+    if (!response.ok || !data) throw new Error('房间服务暂时不可用');
+    return data;
   }
 
-  function inviteLink() {
-    const url = new URL(location.href);
-    url.search = '';
-    url.hash = '';
-    url.searchParams.set('room',room.code);
-    return url.href;
+  function receive(data) {
+    if (room?.code===data.code && data.version<room.version) return;
+    const changed=!room || room.version!==data.version;
+    if (data.deadline) {
+      const estimate=performance.now()+data.deadline-data.serverTime;
+      if (changed || data.deadline!==room?.deadline) localDeadline=estimate;
+      else localDeadline=Math.min(localDeadline,estimate);
+    } else localDeadline=0;
+    room=data;
+    save('room',room.code);
+    failures=0;
+    if (!room.hand.includes(selected)) {selected=null;target='';}
+    if (changed) render();
   }
 
-  function accept(data, measuredAt) {
-    if (!data?.code) return;
-    if (room?.code === data.code && data.version < room.version) return;
-    if (!room || data.version !== room.version) mode = null;
-    deadlineAt = data.deadline ? measuredAt+Date.parse(data.deadline)-Date.parse(data.serverTime) : 0;
-    room = data;
-    save('room',data.code);
-    pollFailures = 0;
-    render();
+  function canPlay(card) {
+    if (!room || !card || busy || performance.now()>=localDeadline || room.players[room.you].life<=0) return false;
+    if (room.phase==='crisis') {
+      const {holder,hops,pressure,heated}=room.crisis;
+      return card==='cool' || (card==='relay' && holder===room.you && hops<2) ||
+        (card==='heat' && holder!==room.you && pressure<3 && !heated);
+    }
+    if (room.phase!=='turn' || room.actor!==room.you || room.used || room.peek.length || !tactics.includes(card)) return false;
+    if (['order','bury'].includes(card) && room.stock<2) return false;
+    if (card==='bottom' && !room.stock) return false;
+    return card!=='trade' || room.hand.length>=2;
+  }
+
+  function renderHand() {
+    el('hand').replaceChildren(...room.hand.map((card)=>{
+      const [icon,name]=cards[card];
+      const button=document.createElement('button');
+      button.className='card'+(tactics.includes(card)?'':' reaction');
+      button.type='button';
+      button.setAttribute('aria-pressed',String(selected===card));
+      const mark=document.createElement('i');
+      mark.textContent=icon;
+      mark.setAttribute('aria-hidden','true');
+      const title=document.createElement('b');
+      title.textContent=name;
+      const category=document.createElement('small');
+      category.textContent=tactics.includes(card)?'战术牌':'反应牌';
+      button.append(mark,title,category);
+      button.addEventListener('click',()=>{
+        target=selected===card?target:'';
+        selected=card;
+        for (const child of el('hand').children) child.setAttribute('aria-pressed',String(child.querySelector('b').textContent===name));
+        renderDetail();
+      });
+      return button;
+    }));
+    if (!room.hand.length) el('hand').textContent='手牌已用完';
+    renderDetail();
+  }
+
+  function renderDetail() {
+    el('card-detail').hidden=!selected;
+    if (!selected) return;
+    const [icon,name,rule]=cards[selected];
+    el('card-title').textContent=icon+' '+name;
+    el('card-description').textContent=rule;
+    const needsTarget=['choose','trade'].includes(selected);
+    const select=el('target');
+    select.hidden=!needsTarget;
+    if (needsTarget) {
+      const options=room.players.flatMap((p,i)=>i!==room.you && !p.left && p.life>0 && (selected!=='trade' || p.cards)
+        ? [new Option(p.name,String(i))] : []);
+      select.replaceChildren(new Option('选择目标',''),...options);
+      select.value=options.some((option)=>option.value===target)?target:'';
+    }
+    el('play').disabled=!canPlay(selected) || (needsTarget&&!select.value);
   }
 
   function render() {
-    const code = room?.code;
-    el('room-entry').hidden = Boolean(code);
-    el('room-game').hidden = !code;
-    for (const button of el('room-form').querySelectorAll('button')) button.disabled = busy;
-    if (!code) return;
-
-    const playing = room.phase === 'playing';
-    const finished = room.phase === 'finished';
-    const yours = playing && room.turn === room.you;
-    const active = room.players.filter((p) => !p.left).length;
-    const host = room.host === room.you;
-    el('room-code').textContent = displayCode(code);
-    el('player-count').textContent = active+' / 15 人';
-    el('room-phase').textContent = playing ? (yours ? '轮到你' : '轮到 '+room.players[room.turn].name) : finished ? '本局结束' : '等待玩家';
-    el('room-status').textContent = playing
-      ? (yours ? (prompts[mode] ?? '开一个罐头，或先用道具。') : '正在等待 '+room.players[room.turn].name+' 操作。')
-      : finished ? (room.winner === null ? '本局平手。' : room.winner === room.you ? '你赢了！' : room.players[room.winner].name+' 赢了！')
-      : (active < 2 ? '复制邀请链接给朋友。至少两人到齐即可开局。' : '玩家已到齐，房主可以开始。');
-    el('room-controls').hidden = !playing;
-    el('start-room').hidden = playing || !host;
-    el('start-room').disabled = active < 2 || busy;
-    el('start-room').textContent = finished ? '再来一局' : '开始游戏';
-    el('leave-room').disabled = busy;
-
-    for (const [index,button] of cans.entries()) {
-      const type = room.board[index];
-      const [icon,title,hint] = tiles[type] ?? ['🥫','罐头 '+(index+1),'待开启'];
-      button.className = 'can room-can '+(!type ? 'empty' : type === 'chili' ? 'danger' : tiles[type] ? 'safe' : '');
-      button.disabled = !yours || !type || busy || Date.now() >= deadlineAt;
-      button.innerHTML = '<span class="can-icon" aria-hidden="true">'+icon+'</span><b>'+title+'</b><small>'+hint+'</small>';
-    }
-    for (const button of tools) {
-      const key = button.dataset.tool;
-      const count = room.tools[key];
-      button.disabled = !yours || busy || room.used || count === 0 || Date.now() >= deadlineAt || (key === 'swap' && room.stock === 0);
-      button.setAttribute('aria-pressed',String(mode === key));
-      button.querySelector('span').textContent = '剩余 '+count+' 次';
-    }
-
-    el('roster').replaceChildren(...room.players.flatMap((participant,index) => {
-      if (participant.left && !playing) return [];
-      const card = document.createElement('div');
-      card.className = 'player'+(room.turn === index ? ' active' : '')+(participant.left || !participant.life ? ' out' : '');
-      const name = document.createElement('strong');
-      name.textContent = participant.name+(index === room.you ? ' · 你' : '')+(index === room.host ? ' · 房主' : '');
-      const score = document.createElement('div');
-      score.className = 'meter';
-      const fish = document.createElement('span');
-      fish.className = 'fish';
-      fish.textContent = '🐟 '+participant.fish+'/5';
-      const hearts = document.createElement('span');
-      hearts.className = 'hearts';
-      hearts.textContent = participant.left ? '已退出' : participant.life === 0 ? '已出局' : '♥'.repeat(participant.life)+'♡'.repeat(3-participant.life);
-      hearts.setAttribute('aria-label',participant.left ? '已退出' : '生命值 '+participant.life+'/3');
-      score.append(fish,hearts);
-      card.append(name,score);
-      return [card];
+    el('entry').hidden=Boolean(room);
+    el('game').hidden=!room;
+    for (const button of el('room-form').querySelectorAll('button')) button.disabled=busy;
+    if (!room) return;
+    const {phase,players,you,actor,host,crisis,winner,peek}=room;
+    const inTurn=phase==='turn';
+    const inCrisis=phase==='crisis';
+    const active=inTurn || inCrisis;
+    const up=actor===you;
+    const count=players.filter((p)=>!p.left).length;
+    el('code').textContent=display(room.code);
+    el('count').textContent=count+' / 15 人';
+    el('phase').textContent=inCrisis?'引线点燃':inTurn?(up?'轮到你':players[actor].name+' 的回合'):phase==='lobby'?'等待玩家':'对局结束';
+    el('status').textContent=inCrisis
+      ? (crisis.holder===you?'引线在你手里。':'引线在 '+players[crisis.holder].name+' 手里。')+' 威力 '+crisis.pressure+'，可出反应牌。'
+      : inTurn ? (up?(room.used?'从公共牌堆抽牌。':'打出 1 张战术牌，或直接抽牌。'):'等待 '+players[actor].name+' 出牌或抽牌。')
+      : phase==='finished' ? (winner===null?'本局结束。':winner===you?'你是最后的幸存者！':players[winner].name+' 获胜！')
+      : count<2?'复制邀请链接。至少两人加入后即可开局。':'玩家已到齐，房主可以开局。';
+    el('table').classList.toggle('danger',inCrisis);
+    el('start').hidden=active || host!==you;
+    el('start').disabled=busy || count<2;
+    el('start').textContent=phase==='finished'?'再来一局':'开始对局';
+    el('leave').disabled=busy;
+    el('draw').hidden=!(inTurn && up);
+    el('draw').disabled=busy || Boolean(peek.length) || performance.now()>=localDeadline;
+    el('peek').hidden=!peek.length;
+    el('peek-cards').textContent=peek.map((card)=>cards[card][1]).join(' → ');
+    el('keep').disabled=el('swap').disabled=busy || performance.now()>=localDeadline;
+    el('hand-panel').hidden=!active;
+    if (active) renderHand();
+    el('roster').replaceChildren(...players.flatMap((p,index)=>{
+      if (p.left && !active) return [];
+      const tile=document.createElement('div');
+      tile.className='member'+(p.left||p.life===0?' out':'')+(inTurn&&actor===index?' active':'')+(inCrisis&&crisis.holder===index?' fuse':'');
+      const name=document.createElement('strong');
+      name.textContent=p.name+(index===you?' · 你':'')+(index===host?' · 房主':'');
+      const status=document.createElement('small');
+      status.textContent=p.left?'已退出':phase==='lobby'?'已加入':p.life===0?'已出局':'♥'.repeat(p.life)+' · '+p.cards+' 张牌';
+      tile.append(name,status);
+      return [tile];
     }));
-    el('room-history').replaceChildren(...room.history.map((entry) => {
-      const line = document.createElement('li');
-      line.textContent = entry;
-      return line;
+    el('records').replaceChildren(...room.history.map((line)=>{
+      const li=document.createElement('li');
+      li.textContent=line;
+      return li;
     }));
-    updateClock();
+    clock();
   }
 
-  function updateClock() {
-    if (room?.phase !== 'playing') {
-      el('room-counter').textContent = '';
-      return;
-    }
-    const remaining = Math.max(0,Math.ceil((deadlineAt-Date.now())/1000));
-    el('room-counter').textContent = '库存 '+room.stock+' 罐 · '+remaining+' 秒';
-    if (remaining === 0 && !busy && !reading && online && Date.now() >= timeoutRetryAt) {
-      timeoutRetryAt = Date.now()+2000;
-      void mutate('timeout',{version:room.version});
+  function clock() {
+    if (!room || !['turn','crisis'].includes(room.phase)) {el('clock').textContent='';return;}
+    const now=performance.now();
+    const seconds=Math.max(0,Math.ceil((localDeadline-now)/1000));
+    el('clock').textContent='牌堆 '+room.stock+' 张 · '+seconds+' 秒'+(room.phase==='turn'?(room.direction===1?' · 顺时针':' · 逆时针'):'');
+    if (seconds===0) {
+      el('draw').disabled=el('play').disabled=el('keep').disabled=el('swap').disabled=true;
+      if (!busy && !reading && now>=retryAt) {
+        retryAt=now+1800;
+        void mutate('tick');
+      }
     }
   }
 
-  async function mutate(action, values = {}) {
+  async function mutate(action,values={}) {
     if (busy) return;
-    busy = true;
+    busy=true;
     render();
     try {
-      const result = await call(action,{code:room?.code,...values});
-      if (action === 'leave') {
-        room = null;
-        mode = null;
+      const result=await request(action,{code:room?.code,version:room?.version,...values});
+      if (action==='leave') {
+        room=null; selected=null; target='';
         save('room',null);
-        el('invite-fallback').hidden = true;
+        el('link-fallback').hidden=true;
         history.replaceState(null,'',location.pathname);
       } else {
-        accept(result,Date.now());
+        receive(result);
         if (values.name) save('name',values.name);
       }
-      flash = '';
       message('');
     } catch (error) {
-      mode = null;
-      if (action !== 'timeout' || !/已更新|未超时|没有进行/.test(error.message)) message(error.message,true);
+      if (action!=='tick' || !/倒计时尚未结束|对局已更新|没有进行/.test(error.message)) message(error.message,true);
     } finally {
-      busy = false;
+      busy=false;
       render();
     }
   }
 
-  async function poll(code, restoring = false) {
-    if (reading || busy || !online || !code) return;
-    reading = true;
+  async function poll(code,restore=false) {
+    if (!code || busy || reading) return;
+    reading=true;
     try {
-      const state = await call('get',{code});
-      if (!busy && (room?.code === code || (restoring && !room))) {
-        accept(state,Date.now());
-        if (flash === 'connection') { flash = ''; message(''); }
+      const state=await request('get',{code});
+      if (!busy && (room?.code===code || (restore&&!room))) {
+        if (failures>=2) message('');
+        receive(state);
       }
     } catch (error) {
-      if (!busy && (room?.code === code || (restoring && !room))) {
+      if (!busy && (room?.code===code || (restore&&!room))) {
         if (/找不到房间|先加入/.test(error.message)) {
+          if (room || !valid(invite)) save('room',null);
           if (room) message(error.message,true);
-          room = null;
-          save('room',null);
-          render();
-        } else if (++pollFailures >= 2) {
-          flash = 'connection';
-          message('暂时连不上房间，正在重连…',true);
-        }
+          room=null;render();
+        } else if (++failures>=2) message('正在重新连接房间…',true);
       }
-    } finally {
-      reading = false;
-    }
+    } finally {reading=false;}
   }
 
-  el('room-form').addEventListener('submit',(event) => {
+  el('room-form').addEventListener('submit',(event)=>{
     event.preventDefault();
-    const action = event.submitter?.value ?? 'join';
-    const code = normalizeCode(el('invite-code').value);
-    const name = el('guest-name').value.trim();
-    if (!name) { message('请输入昵称。',true); return; }
-    if (action === 'join' && !validCode(code)) { message('请输入有效的 16 位房间码。',true); return; }
+    const action=event.submitter?.value??'join';
+    const code=normalize(el('invite').value);
+    const name=el('name').value.trim();
+    if (!name) return message('请输入昵称。',true);
+    if (action==='join'&&!valid(code)) return message('请输入有效的 16 位房间码。',true);
     void mutate(action,{code,name});
   });
-  el('copy-invite').addEventListener('click',async () => {
-    const link = inviteLink();
-    try { await navigator.clipboard.writeText(link); message('邀请链接已复制。'); }
-    catch {
-      const fallback = el('invite-fallback');
-      fallback.value = link;
-      fallback.hidden = false;
-      fallback.select();
-    }
+  el('copy').addEventListener('click',async()=>{
+    const url=new URL(location.href);
+    url.search=''; url.hash=''; url.searchParams.set('room',room.code);
+    try {await navigator.clipboard.writeText(url.href); message('邀请链接已复制。');}
+    catch {const input=el('link-fallback');input.value=url.href;input.hidden=false;input.select();}
   });
-  el('leave-room').addEventListener('click',() => {
-    if (room.phase !== 'playing' || window.confirm('退出会让你离开本局。确定退出？')) void mutate('leave');
+  el('leave').addEventListener('click',()=>{
+    if (!['turn','crisis'].includes(room.phase) || confirm('确定离开这场对局？')) void mutate('leave');
   });
-  el('start-room').addEventListener('click',() => { void mutate('start'); });
-  for (const button of tools) button.addEventListener('click',() => {
-    mode = mode === button.dataset.tool ? null : button.dataset.tool;
-    render();
+  el('start').addEventListener('click',()=>void mutate('start'));
+  el('draw').addEventListener('click',()=>void mutate('draw'));
+  el('keep').addEventListener('click',()=>void mutate('order',{choice:'keep'}));
+  el('swap').addEventListener('click',()=>void mutate('order',{choice:'swap'}));
+  el('target').addEventListener('change',(event)=>{target=event.target.value;renderDetail();});
+  el('play').addEventListener('click',()=>{
+    void mutate('play',{card:selected,target:el('target').hidden?null:Number(el('target').value)});
   });
-  for (const button of cans) button.addEventListener('click',() => {
-    void mutate('move',{slot:Number(button.dataset.slot),tool:mode ?? 'open',version:room.version});
-  });
-  function switchMode(isOnline) {
-    online = isOnline;
-    el('online-game').hidden = !isOnline;
-    el('solo-game').hidden = isOnline;
-    el('reset').hidden = isOnline;
-    el('online-mode').setAttribute('aria-pressed',String(isOnline));
-    el('solo-mode').setAttribute('aria-pressed',String(!isOnline));
-    if (isOnline) void poll(room?.code ?? restoreCode,true);
+  for (const [icon,name,rule] of Object.values(cards)) {
+    const item=document.createElement('details');
+    const title=document.createElement('summary');
+    title.textContent=icon+' '+name;
+    const description=document.createElement('p');
+    description.textContent=rule;
+    item.append(title,description);
+    el('card-rules').append(item);
   }
-  el('online-mode').addEventListener('click',() => switchMode(true));
-  el('solo-mode').addEventListener('click',() => switchMode(false));
-  el('guest-name').value = read('name') ?? '';
-  if (validCode(inviteCode)) el('invite-code').value = displayCode(inviteCode);
-  const restoreCode = validCode(inviteCode) ? inviteCode : read('room');
-  if (validCode(restoreCode)) void poll(restoreCode,true);
-  setInterval(() => { if (room) void poll(room.code); },2400);
-  setInterval(updateClock,250);
+  el('help').addEventListener('click',()=>el('guide').showModal());
+  el('close-guide').addEventListener('click',()=>el('guide').close());
+  el('guide').addEventListener('close',()=>el('help').focus());
+  el('name').value=read('name')??'';
+  if (valid(invite)) el('invite').value=display(invite);
+  const restore=valid(invite)?invite:read('room');
+  if (valid(restore)) void poll(restore,true);
+  setInterval(()=>{if(room) void poll(room.code);},1600);
+  setInterval(clock,250);
 })();
