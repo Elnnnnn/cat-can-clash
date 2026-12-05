@@ -57,7 +57,7 @@ Deno.serve(async (request) => {
   if (request.method!=='POST') return reply({error:'请求方式无效'},405);
   try {
     const input=await readInput(request);
-    if (!input || !['create','join','get','start','lobby','end','leave','play','pass','tick','order','draw','combo','place','surrender'].includes(input.action)
+    if (!input || !['create','join','get','start','lobby','end','leave','play','tick','order','draw','combo','place','surrender'].includes(input.action)
         || typeof input.token!=='string' || !/^[0-9a-f]{64}$/.test(input.token)) throw new GameError('请求无效');
     if (input.action==='create' || input.action==='join') {
       if (typeof input.name!=='string') throw new GameError('请输入昵称');
@@ -108,8 +108,8 @@ Deno.serve(async (request) => {
         if (written && !written.conflict) return reply(result.left?{left:true}:view(state,result.index,Date.now()));
         known=written?.conflict ?? null; // newer SQL hands back the current row on a version clash, saving one read
       }
-      const scopedReaction=Number.isInteger(input.effectId) && (input.action==='pass'||(input.action==='play'&&input.card==='nope'));
-      if (!scopedReaction && ['draw','play','pass','tick','order','combo','place','surrender'].includes(input.action)) throw new GameError('对局已更新，请重试');
+      const scopedReaction=Number.isInteger(input.effectId) && input.action==='play' && input.card==='nope';
+      if (!scopedReaction && ['draw','play','tick','order','combo','place','surrender'].includes(input.action)) throw new GameError('对局已更新，请重试');
     }
     throw new GameError('房间操作较忙，请重试');
   } catch (error) {

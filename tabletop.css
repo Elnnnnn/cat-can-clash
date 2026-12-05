@@ -403,3 +403,7 @@ button:not(.primary):not(.card):not(.deck-button) { background: #202a25; }
 .reaction-hint { color: var(--muted); }
 .reaction-note { color: var(--pink); font-weight: 700; }
 .reaction-note:empty { display: none; }
+
+.play-reason { margin: 6px 0 0; font-size: .82rem; color: var(--pink); }
+.play-reason:empty { display: none; }
+.primary:disabled { background: #4b4434; border-color: #6a5f48; color: #cbbf9f; opacity: 1; }

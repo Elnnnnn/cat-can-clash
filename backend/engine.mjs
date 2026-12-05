@@ -115,23 +115,18 @@ function targetPlayer(state,index,target) {
   return state.players[target];
 }
 function queue(state,effect,now) {
-  state.pending={...effect,id:state.version+1,count:0,lastActor:state.actor,passes:[]};
+  state.pending={...effect,id:state.version+1,count:0,lastActor:state.actor};
   state.phase='nope';
   state.deadline=now+NOPE_MS;
 }
 function effectId(state) {
   return state.pending.id??state.version-state.pending.count;
 }
-function finishPassedWindow(state,now) {
-  const {lastActor=state.actor,passes=[]}=state.pending;
-  if(state.players.every((player,index)=>!alive(player)||index===lastActor||passes.includes(index))) resolve(state,now);
-}
 function play(state,player,index,input,now) {
   const card=input.card;
   if(!player.hand.includes(card)) fail('你的手里没有这张牌');
   if(state.phase==='nope') {
     if(card!=='nope') fail('当前正在等待否决');
-    if(state.pending.passes?.includes(index)) fail('你已经选了「不响应」，这一轮不能再否决。');
     if(Number.isInteger(input.window) && (state.pending.count-input.window)%2!==0) {
       const first=state.players[state.pending.lastActor]?.name??'有人';
       fail(state.pending.count%2?first+' 比你先否决了这张牌，效果已经被取消。否决牌还在你手里，没有用掉。'
@@ -141,7 +136,6 @@ function play(state,player,index,input,now) {
     state.pending.id=effectId(state);
     state.pending.count++;
     state.pending.lastActor=index;
-    state.pending.passes=[];
     state.deadline=now+NOPE_MS;
     note(state,player.name+(state.pending.count%2?' 打出否决。':' 打出否决，反制了上一张否决。'));
     return;
@@ -223,11 +217,10 @@ function resolve(state,now) {
 function activeAction(state,index,input,now) {
   const {action}=input;
   if(!['turn','nope','defuse'].includes(state.phase)) fail('当前没有进行中的对局');
-  const reaction=action==='pass' || (action==='play' && input.card==='nope');
+  const reaction=action==='play' && input.card==='nope';
   if(reaction && Number.isInteger(input.effectId)) {
     if(state.phase!=='nope' || input.effectId!==effectId(state))
-      fail(action==='pass'?'这张牌已经结算了。':'来不及了，这张牌已经结算。否决牌还在你手里，没有用掉。');
-    if(action==='pass' && input.window!==state.pending.count) fail('有人刚打出否决，局面变了。请重新选择：否决，或不响应。');
+      fail('来不及了，这张牌已经结算。否决牌还在你手里，没有用掉。');
   } else if(input.version!==state.version) fail('对局已更新，请重试');
   const timed=state.phase!=='turn';
   if(action==='tick') {
@@ -239,16 +232,7 @@ function activeAction(state,index,input,now) {
   }
   const player=state.players[index];
   if(!alive(player)) fail('当前无法操作');
-  if(timed && now>=state.deadline) fail(reaction?'来不及了，响应时间已到。'+(action==='play'?'否决牌还在你手里，没有用掉。':''):'时间已到，当前无法操作。');
-  if(action==='pass') {
-    if(state.phase!=='nope' || !Number.isInteger(input.effectId)) fail('当前没有需要响应的牌');
-    const pending=state.pending;
-    pending.id=effectId(state);
-    pending.passes??=[];
-    if(!pending.passes.includes(index)) pending.passes.push(index);
-    finishPassedWindow(state,now);
-    return;
-  }
+  if(timed && now>=state.deadline) fail(reaction?'来不及了，响应时间已到。'+'否决牌还在你手里，没有用掉。':'时间已到，当前无法操作。');
   if(action==='play') {play(state,player,index,input,now);return;}
   if(state.actor!==index) fail('请等待你的回合');
   if(state.phase==='defuse') {
@@ -293,7 +277,6 @@ export function change(state,guest,input,now) {
       if(state.host<0) return {deleted:true};
       if(['turn','nope','defuse'].includes(state.phase) &&
         (state.actor===index || state.players.filter(alive).length<=1)) advance(state,false);
-      else if(state.phase==='nope') finishPassedWindow(state,now);
     } else if(action==='start') {
       if(state.host!==index || !['lobby','finished'].includes(state.phase)) fail('只有房主可以开局');
       start(state);
@@ -324,6 +307,6 @@ export function view(state,index,now) {
     pending:pending?{id:effectId(state),window:pending.count,name:pending.card==='combo'?pending.size+' 张猫猫卡组合':names[pending.card],
       canceled:pending.count%2===1,target:alive(players[pendingTarget])?pendingTarget:null,
       rounds:pending.card==='attack'?2+(state.attacked?state.remaining:0):null,
-      passed:pending.passes?.includes(index)??false,canPass:index!==(pending.lastActor??state.actor)}:null,
+      }:null,
     players:players.map(p=>({name:p.name,life:p.life,left:p.left,cards:p.hand.length}))};
 }

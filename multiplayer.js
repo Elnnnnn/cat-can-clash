@@ -100,7 +100,7 @@
 
   function canPlay(card) {
     if(!room || !card || busy || deadlineReached() || room.players[room.you].life<=0) return false;
-    if(room.phase==='nope') return card==='nope' && !room.pending.passed;
+    if(room.phase==='nope') return card==='nope';
     if(room.phase!=='turn' || room.actor!==room.you || room.peek.length || !tactics.includes(card)) return false;
     if(['order','bury'].includes(card) && room.stock<2) return false;
     if(card==='bottom' && !room.stock) return false;
@@ -172,6 +172,24 @@
     renderDetail();
     renderCombo();
   }
+  function blockReason(card,needsTarget,targetChosen) {
+    if(!room || busy) return '';
+    const {phase,actor,you,players}=room;
+    if(players[you].life<=0) return '你已出局，不能再出牌。';
+    if(deadlineReached()) return '时间已到。';
+    const who=players[actor]?.name??'';
+    if(phase==='nope') return card==='nope'?'':'有牌正在等待否决，结算后才能出这张。';
+    if(phase==='defuse') return actor===you?'先处理爆炸猫。':who+' 正在处理爆炸猫，稍等。';
+    if(phase!=='turn') return '';
+    if(card==='nope') return '否决只能在别人出牌后的倒计时里打。';
+    if(actor!==you) return '现在是 '+who+' 的回合，轮到你时才能出。';
+    if(room.peek.length) return '先确认牌堆顶两张的顺序。';
+    if(['order','bury'].includes(card) && room.stock<2) return '牌堆少于两张，暂时不能用。';
+    if(card==='bottom' && !room.stock) return '牌堆已空。';
+    if(card==='trade' && room.hand.length<2) return '你还需要另一张手牌才能交换。';
+    if(needsTarget && !targetChosen) return '先选一位目标玩家。';
+    return '';
+  }
   function renderDetail() {
     el('card-detail').hidden=!selected || comboMode;
     if(!selected || comboMode) return;
@@ -190,6 +208,7 @@
     const play=el('play');
     play.hidden=cats.includes(selected) || selected==='defuse';
     play.disabled=!canPlay(selected) || (needsTarget&&!select.value);
+    el('play-reason').textContent=play.hidden?'':blockReason(selected,needsTarget,Boolean(select.value));
   }
   function renderCombo() {
     el('combo-detail').hidden=!comboMode;
@@ -315,14 +334,11 @@
     el('table').classList.toggle('in-play',active);
     el('reaction-actions').hidden=!reacting;
     el('reaction-title').textContent=effect+(inNope && pending.canceled?' · 已被否决':'');
-    el('nope').hidden=!reacting || !room.hand.includes('nope') || pending.passed;
+    el('nope').hidden=!reacting || !room.hand.includes('nope');
     el('nope').disabled=!canPlay('nope');
-    el('pass').hidden=!reacting || !pending.canPass;
-    el('pass').disabled=busy || !reacting || pending.passed || deadlineReached();
-    el('pass').textContent=inNope && pending.passed?'已选不响应':'不响应';
-    el('reaction-hint').textContent=!inNope?'':pending.passed?'你已选择不否决，等其他人选完或倒计时结束。'
-      :!pending.canPass?'你是最后出牌的人，等其他人响应。'
-      :'「不响应」= 这张牌你不否决。所有人都选完会提前结算；选了之后这一轮不能再否决。';
+    el('reaction-hint').textContent=!inNope?'':room.hand.includes('nope')
+      ?'你有否决：倒计时内可以打出，取消这张牌的效果；不打就按原效果自动结算。'
+      :'倒计时内没人否决，就按原效果自动结算。';
     if(!inNope) el('reaction-note').textContent='';
     el('defuse-panel').hidden=!inDefuse || !up;
     el('placement').max=el('placement-number').max=room.stock+1;
@@ -386,7 +402,7 @@
     if(room.phase==='nope') el('reaction-clock').textContent=seconds+' 秒可响应';
     if(room.phase==='defuse') el('defuse-clock').textContent=seconds+' 秒后随机放回';
     if (seconds===0) {
-      for(const id of ['draw','play','keep','swap','nope','pass','place','random-place','surrender','place-top','place-bottom','placement-number','combo-mode','combo-play','exchange-confirm']) el(id).disabled=true;
+      for(const id of ['draw','play','keep','swap','nope','place','random-place','surrender','place-top','place-bottom','placement-number','combo-mode','combo-play','exchange-confirm']) el(id).disabled=true;
       const owner=room.actor===room.you;
       if (!busy && now>=retryAt && (owner || now>=localDeadline+1500)) {
         retryAt=now+1800;
@@ -402,7 +418,7 @@
     render();
     try {
       const pending=room?.pending;
-      const reacting=action==='pass' || (action==='play' && values.card==='nope');
+      const reacting=action==='play' && values.card==='nope';
       const scope=reacting && pending?{effectId:pending.id,window:pending.window}:{};
       const result=await request(action,{code:room?.code,version:room?.version,...scope,...values});
       if (action==='leave') {
@@ -419,7 +435,7 @@
       ok=true;
     } catch (error) {
       if (action!=='tick' || !/倒计时尚未结束|对局已更新|没有进行/.test(error.message)) message(error.message,true);
-      if (action==='pass' || (action==='play' && values.card==='nope')) el('reaction-note').textContent=error.message;
+      if (action==='play' && values.card==='nope') el('reaction-note').textContent=error.message;
     } finally {
       busy=false;
       render();
@@ -489,7 +505,6 @@
   el('keep').addEventListener('click',()=>void mutate('order',{choice:'keep'}));
   el('swap').addEventListener('click',()=>void mutate('order',{choice:'swap'}));
   el('nope').addEventListener('click',()=>void mutate('play',{card:'nope'}));
-  el('pass').addEventListener('click',()=>void mutate('pass'));
   el('placement').addEventListener('input',()=>setPlacement(el('placement').value));
   el('placement-number').addEventListener('change',()=>setPlacement(el('placement-number').value));
   el('place-top').addEventListener('click',()=>setPlacement(1));
