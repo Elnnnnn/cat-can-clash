@@ -16,11 +16,21 @@
 
 [hidden]{display:none!important}.hero h1{font-size:clamp(34px,8vw,82px);letter-spacing:0}.mode-switch{display:flex;gap:8px;justify-content:center;margin:0 0 18px}.mode-switch button,.room-actions button,.primary{padding:8px 15px;min-height:42px}.mode-switch [aria-pressed=true],.primary{background:var(--gold);color:var(--ink);border:1px solid var(--gold);font-weight:800;border-radius:10px}.primary:disabled{opacity:.5}.entry{width:min(500px,100%);margin-inline:auto;padding:22px clamp(16px,5vw,34px)}.entry h2{margin:0;font-size:1.35rem}.entry p{margin:5px 0 18px;color:var(--muted)}.entry form{display:grid;gap:8px}.entry label{font-size:.92rem;font-weight:700}.entry label small{font-weight:400;color:var(--muted)}.entry input,#invite-fallback{width:100%;font:inherit;min-height:44px;color:var(--cream);border:1px solid var(--line);background:#251b39;border-radius:9px;padding:8px 11px;margin-bottom:6px}.room-actions{display:flex;gap:7px;flex-wrap:wrap}.room-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;background:#302547;padding:9px 13px}.room-bar small{display:block;color:var(--muted)}#room-code{font-family:ui-monospace,monospace;font-size:.88rem;color:var(--gold);white-space:nowrap}.room-table p{margin:4px 0 12px}.room-table .cans{padding-bottom:4px}.roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px}.roster .player{display:block;padding:8px 10px}.roster strong{display:block;overflow-wrap:anywhere;font-size:.86rem}.roster .out{opacity:.55}.room-feed{margin-top:13px}.online-message{text-align:center;color:var(--muted);font-size:.85rem;min-height:1.3em}.online-message[data-error=true]{color:var(--pink)}#invite-fallback{margin-top:8px}
 @media(max-width:420px){.roster{grid-template-columns:repeat(2,minmax(0,1fr))}.room-actions button{padding:7px 11px}.entry p{font-size:.91rem}}
+.nav-actions{display:flex;gap:6px}.nav .brand{font-size:clamp(.75rem,2.65vw,1rem);white-space:nowrap}
+.card-guide{width:min(630px,calc(100% - 24px));max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--line);border-radius:18px;background:#261c3b;color:var(--cream);box-shadow:0 14px 65px #100a1cbf;overflow:auto;overscroll-behavior:contain}
+.card-guide::backdrop{background:#110b21c9}.guide-header{position:sticky;top:0;z-index:1;padding:16px 18px 12px;background:#261c3b;border-bottom:1px solid var(--line)}
+.guide-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.guide-heading h2{font-size:1.2rem;margin:0}.guide-heading button{min-height:40px;padding:6px 12px}
+.guide-header label{display:block;font-size:.85rem;margin-top:10px;margin-bottom:4px}.guide-header input{width:100%;padding:9px 11px;font:inherit;color:var(--cream);background:var(--ink);border:1px solid var(--line);border-radius:9px}
+#guide-count{display:block;margin-top:6px;color:var(--muted);font-size:.8rem}.guide-body{padding:10px 18px 16px}
+.guide-body h3{margin:9px 0;color:var(--gold);font-size:.9rem}.guide-body details{border:1px solid var(--line);border-radius:9px;margin:0 0 7px;background:#302547}
+.guide-body summary{min-height:45px;padding:10px 11px;cursor:pointer;font-size:.94rem}.guide-body summary span{color:var(--muted);margin-left:6px;font-size:.8rem}
+.guide-body details p{margin:0;padding:0 11px 11px;color:var(--cream);font-size:.9rem;line-height:1.55}.guide-body .guide-source{font-size:.83rem;margin:14px 0 0}.guide-source a{color:var(--gold)}
+@media(max-width:420px){.nav-actions button{padding:6px 8px}.guide-header,.guide-body{padding-inline:12px}.guide-body summary span{overflow-wrap:anywhere}}
 </style>
 </head>
 <body>
 <div class="shell">
-  <header class="nav"><div class="brand"><span aria-hidden="true">✦</span>EXPLODING KITTEN</div><button class="outline" id="reset" hidden>新一局</button></header>
+  <header class="nav"><div class="brand"><span aria-hidden="true">✦</span>EXPLODING KITTEN</div><div class="nav-actions"><button class="outline" id="open-card-rules" type="button" aria-haspopup="dialog">查牌规则</button><button class="outline" id="reset" hidden>新一局</button></div></header>
   <main>
     <div class="hero"><h1>Exploding Kitten</h1><p>中文开罐对战</p></div>
     <nav class="mode-switch" aria-label="游戏模式">
@@ -94,6 +104,26 @@
     </section>
   </main>
 </div>
+<dialog id="card-guide" class="card-guide" aria-labelledby="guide-title">
+  <div class="guide-header">
+    <div class="guide-heading"><h2 id="guide-title">查牌规则</h2><button type="button" id="close-card-rules" class="outline" autofocus>关闭</button></div>
+    <label for="guide-search">搜索中文或英文牌名</label>
+    <input type="search" id="guide-search" placeholder="例如 改写未来、Attack、NOW" autocomplete="off">
+    <small id="guide-count" role="status"></small>
+  </div>
+  <div class="guide-body">
+    <p id="guide-empty" hidden>没有找到这张牌。试试输入一部分牌名。</p>
+    <section id="official-rules" aria-labelledby="official-rules-title">
+      <h3 id="official-rules-title">Exploding Kittens 桌游规则参考</h3>
+      <div id="official-rule-list"></div>
+      <p class="guide-source"><a href="https://www.explodingkittens.com/pages/comprehensive-field-guide" target="_blank" rel="noopener">查看官方卡牌指南 ↗</a></p>
+    </section>
+    <section id="online-rules" aria-labelledby="online-rules-title">
+      <h3 id="online-rules-title">当前网页联机道具</h3>
+      <div id="online-rule-list"></div>
+    </section>
+  </div>
+</dialog>
 <script>
 'use strict';
 const byId = (id) => document.getElementById(id);
@@ -255,5 +285,85 @@ byId('replay').addEventListener('click',() => { newGame(); cans[0].focus(); });
 newGame();
 </script>
 <script src="./multiplayer.js" defer></script>
+<script>
+(() => {
+  'use strict';
+  const officialCards = [
+    ['改写未来 3× / 5×','Alter the Future','在自己的回合，偷看最上面的 3 张或 5 张牌，按你选择的顺序盖回去。之后可以继续出牌。'],
+    ['立即改写未来','Alter the Future NOW','偷看并重排最上面的 3 张。别人的回合也可以用，但要在抽牌等动作开始前打出。'],
+    ['分享未来','Share the Future','偷看并重排最上面的 3 张。盖回去之前，只把新顺序给下家看。'],
+    ['预知未来 3× / 5×','See the Future','偷看牌堆顶的 3 张或 5 张，再照原顺序盖回。'],
+    ['从底部抽牌','Draw from the Bottom','从牌堆底部抽一张，结束本回合。'],
+    ['交换顶底','Swap Top and Bottom','把最上面和最下面的牌盖着互换。'],
+    ['埋牌','Bury','抽牌并看一下，再偷偷把它放回牌堆任意位置，结束本回合。'],
+    ['反转','Reverse','换一个方向轮流出牌，并跳过当前回合。两人局把它当作普通跳过。'],
+    ['指定攻击','Targeted Attack','自己免抽，点名一位玩家连走两回合。被攻击者继续打攻击时，剩余回合可以叠给新目标。'],
+    ['超级跳过','Super Skip','免抽牌，一次跳过你当前剩下的所有回合。'],
+    ['这张归我','I’ll Take That','放到另一位玩家面前。对方下次抽到的牌交给你。如果那张是爆炸猫，就由你拆弹。'],
+    ['裸奔猫','Streaking Kitten','只要它还在你手里，你就能藏一张爆炸猫。失去它时，手里的爆炸猫会引爆。'],
+    ['内爆猫','Imploding Kitten','第一次抽到时，把它翻成正面放回牌堆任意位置。抽到正面朝上的这张牌会直接出局。'],
+    ['爆炸猫／炸弹猫','Exploding Kitten','抽到后立即亮牌。有拆弹牌就可以保命，否则出局。'],
+    ['拆弹','Defuse','挡下一张刚抽到的爆炸猫。用过后，把爆炸猫偷偷放回牌堆任意位置。'],
+    ['攻击','Attack','自己免抽，交给下家连走两回合。攻击可以叠加。'],
+    ['跳过','Skip','免抽牌，跳过当前这一个回合。'],
+    ['否决','Nope','在一个卡牌效果开始前取消它，也能抵消另一张否决。对爆炸猫和拆弹无效。'],
+    ['洗牌','Shuffle','把整个抽牌堆重新洗匀。'],
+    ['帮个忙','Favor','指定一位玩家交给你一张手牌。由对方决定给哪张。']
+  ];
+  const webTools = [
+    ['探路','Scan','偷看桌上任选的一罐。你随后仍可打开任意一罐。联机每局可用 2 次。'],
+    ['换罐','Swap','把选中的罐头放到库存底，再补一罐到原位。联机每局可用 1 次，库存有罐头时可用。'],
+    ['护盾','Shield','选一罐并马上打开。如果开到辣椒，本次不扣生命。联机每局可用 1 次。']
+  ];
+  const guide = document.getElementById('card-guide');
+  const open = document.getElementById('open-card-rules');
+  const search = document.getElementById('guide-search');
+  const normalize = (value) => value.normalize('NFKC').toLowerCase().replaceAll('’', "'");
+  const groups = [
+    [document.getElementById('official-rules'),document.getElementById('official-rule-list'),officialCards],
+    [document.getElementById('online-rules'),document.getElementById('online-rule-list'),webTools]
+  ].map(([section,list,cards]) => {
+    const entries = cards.map(([title,english,rule]) => {
+      const item = document.createElement('details');
+      const summary = document.createElement('summary');
+      const subtitle = document.createElement('span');
+      const paragraph = document.createElement('p');
+      summary.textContent = title + ' ';
+      subtitle.textContent = english;
+      paragraph.textContent = rule;
+      summary.append(subtitle);
+      item.append(summary,paragraph);
+      list.append(item);
+      return {item, terms:normalize(title+' '+english)};
+    });
+    return {section,entries};
+  });
+  function filter() {
+    const terms = normalize(search.value).trim().split(/\s+/).filter(Boolean);
+    let total = 0;
+    for (const {section,entries} of groups) {
+      let count = 0;
+      for (const {item,terms:cardName} of entries) {
+        item.hidden = !terms.every((term) => cardName.includes(term));
+        if (!item.hidden) count++;
+      }
+      section.hidden = count === 0;
+      total += count;
+    }
+    document.getElementById('guide-empty').hidden = total !== 0;
+    document.getElementById('guide-count').textContent = '找到 '+total+' 张';
+  }
+  open.addEventListener('click',() => {
+    search.value = '';
+    for (const {entries} of groups) for (const {item} of entries) item.open = false;
+    filter();
+    guide.showModal();
+    guide.scrollTop = 0;
+  });
+  document.getElementById('close-card-rules').addEventListener('click',() => guide.close());
+  guide.addEventListener('close',() => open.focus());
+  search.addEventListener('input',filter);
+})();
+</script>
 </body>
 </html>
