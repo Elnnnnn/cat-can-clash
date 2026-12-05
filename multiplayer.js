@@ -315,11 +315,15 @@
     el('table').classList.toggle('in-play',active);
     el('reaction-actions').hidden=!reacting;
     el('reaction-title').textContent=effect+(inNope && pending.canceled?' · 已被否决':'');
-    el('nope').hidden=!reacting || !room.hand.includes('nope');
+    el('nope').hidden=!reacting || !room.hand.includes('nope') || pending.passed;
     el('nope').disabled=!canPlay('nope');
     el('pass').hidden=!reacting || !pending.canPass;
     el('pass').disabled=busy || !reacting || pending.passed || deadlineReached();
-    el('pass').textContent=inNope && pending.passed?'已放行':'不响应';
+    el('pass').textContent=inNope && pending.passed?'已选不响应':'不响应';
+    el('reaction-hint').textContent=!inNope?'':pending.passed?'你已选择不否决，等其他人选完或倒计时结束。'
+      :!pending.canPass?'你是最后出牌的人，等其他人响应。'
+      :'「不响应」= 这张牌你不否决。所有人都选完会提前结算；选了之后这一轮不能再否决。';
+    if(!inNope) el('reaction-note').textContent='';
     el('defuse-panel').hidden=!inDefuse || !up;
     el('placement').max=el('placement-number').max=room.stock+1;
     el('placement-total').textContent=room.stock+1;
@@ -411,9 +415,11 @@
         if (values.name) save('name',values.name);
       }
       message('');
+      el('reaction-note').textContent='';
       ok=true;
     } catch (error) {
       if (action!=='tick' || !/倒计时尚未结束|对局已更新|没有进行/.test(error.message)) message(error.message,true);
+      if (action==='pass' || (action==='play' && values.card==='nope')) el('reaction-note').textContent=error.message;
     } finally {
       busy=false;
       render();

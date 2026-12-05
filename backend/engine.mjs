@@ -131,9 +131,12 @@ function play(state,player,index,input,now) {
   if(!player.hand.includes(card)) fail('你的手里没有这张牌');
   if(state.phase==='nope') {
     if(card!=='nope') fail('当前正在等待否决');
-    if(state.pending.passes?.includes(index)) fail('你已放行本次响应');
-    if(Number.isInteger(input.window) && (state.pending.count-input.window)%2!==0)
-      fail(state.pending.count%2?'已有人先否决了这张牌，你的否决牌没有消耗':'已有人反制了否决，你的否决牌没有消耗');
+    if(state.pending.passes?.includes(index)) fail('你已经选了「不响应」，这一轮不能再否决。');
+    if(Number.isInteger(input.window) && (state.pending.count-input.window)%2!==0) {
+      const first=state.players[state.pending.lastActor]?.name??'有人';
+      fail(state.pending.count%2?first+' 比你先否决了这张牌，效果已经被取消。否决牌还在你手里，没有用掉。'
+        :first+' 已经先反制了那张否决，效果恢复生效。否决牌还在你手里，没有用掉。');
+    }
     player.hand.splice(player.hand.indexOf(card),1);
     state.pending.id=effectId(state);
     state.pending.count++;
@@ -222,8 +225,9 @@ function activeAction(state,index,input,now) {
   if(!['turn','nope','defuse'].includes(state.phase)) fail('当前没有进行中的对局');
   const reaction=action==='pass' || (action==='play' && input.card==='nope');
   if(reaction && Number.isInteger(input.effectId)) {
-    if(state.phase!=='nope' || input.effectId!==effectId(state)) fail('这张牌已经结算');
-    if(action==='pass' && input.window!==state.pending.count) fail('有人打出了新否决，请查看最新牌效');
+    if(state.phase!=='nope' || input.effectId!==effectId(state))
+      fail(action==='pass'?'这张牌已经结算了。':'来不及了，这张牌已经结算。否决牌还在你手里，没有用掉。');
+    if(action==='pass' && input.window!==state.pending.count) fail('有人刚打出否决，局面变了。请重新选择：否决，或不响应。');
   } else if(input.version!==state.version) fail('对局已更新，请重试');
   const timed=state.phase!=='turn';
   if(action==='tick') {
@@ -234,9 +238,10 @@ function activeAction(state,index,input,now) {
     return;
   }
   const player=state.players[index];
-  if(!alive(player) || (timed && now>=state.deadline)) fail('当前无法操作');
+  if(!alive(player)) fail('当前无法操作');
+  if(timed && now>=state.deadline) fail(reaction?'来不及了，响应时间已到。'+(action==='play'?'否决牌还在你手里，没有用掉。':''):'时间已到，当前无法操作。');
   if(action==='pass') {
-    if(state.phase!=='nope' || !Number.isInteger(input.effectId)) fail('当前没有可放行的效果');
+    if(state.phase!=='nope' || !Number.isInteger(input.effectId)) fail('当前没有需要响应的牌');
     const pending=state.pending;
     pending.id=effectId(state);
     pending.passes??=[];

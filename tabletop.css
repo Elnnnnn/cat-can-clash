@@ -398,3 +398,8 @@ button:not(.primary):not(.card):not(.deck-button) { background: #202a25; }
     box-shadow: 0 3px 12px #0009;
   }
 }
+
+.reaction-hint, .reaction-note { flex-basis: 100%; margin: 0; font-size: .78rem; }
+.reaction-hint { color: var(--muted); }
+.reaction-note { color: var(--pink); font-weight: 700; }
+.reaction-note:empty { display: none; }

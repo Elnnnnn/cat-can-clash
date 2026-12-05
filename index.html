@@ -15,8 +15,8 @@ header{display:flex;justify-content:space-between;align-items:center;border-bott
 dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink)}dialog::backdrop{background:#0d0818ca}.guide-top{position:sticky;top:0;background:var(--panel);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 14px;z-index:1}.guide-top h2{margin:0;font-size:1.1rem}.guide-body{padding:10px 14px 15px}.guide-body p{margin:3px 0 12px}.guide-body a{color:var(--gold);text-underline-offset:3px}.guide-body details{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}.guide-body details summary{cursor:pointer;font-weight:800}.guide-body details p{margin:6px 0 0;color:var(--muted)}
 @media(max-width:540px){.hero{padding:15px 0}.hero p{font-size:.85rem}.panel{padding:11px 12px}.table{padding:11px}.table-top small{font-size:.71rem}.room-line button{padding:6px 8px}.table .draw{min-height:42px}}
 </style>
-<link rel="stylesheet" href="./tabletop.css?v=deck-3">
-<script src="./multiplayer.js?v=deck-5" defer></script>
+<link rel="stylesheet" href="./tabletop.css?v=deck-4">
+<script src="./multiplayer.js?v=deck-6" defer></script>
 </head>
 <body><div class="shell">
   <header><span class="brand"><i aria-hidden="true">✦</i>好友卡牌对战</span><button id="help" type="button" aria-haspopup="dialog">查牌规则</button></header>
@@ -81,6 +81,8 @@ dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding
       <div id="reaction-actions" class="reaction-actions" hidden>
         <div><strong id="reaction-title"></strong><small id="reaction-clock"></small></div>
         <div class="actions"><button id="nope" class="primary" hidden>打出否决</button><button id="pass" hidden>不响应</button></div>
+        <p id="reaction-hint" class="reaction-hint"></p>
+        <p id="reaction-note" class="reaction-note" role="alert"></p>
       </div>
       <section class="panel log-panel" aria-label="对局记录"><h2>对局记录</h2><ol id="records" class="records"></ol></section>
     </section>
@@ -89,7 +91,7 @@ dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding
 </div>
 <dialog id="guide" aria-labelledby="guide-heading">
   <div class="guide-top"><h2 id="guide-heading">查牌规则</h2><button id="close-guide" autofocus>关闭</button></div>
-  <div class="guide-body"><p><a href="./rules.html">Exploding Kittens 官方卡牌中文速查</a></p><p>每人开局一条命、1 张拆弹和 5 张随机功能牌。摸牌前可以出任意张牌，也可以直接摸。摸到爆炸猫时，用拆弹决定放回位置，没有拆弹就出局。最后一名幸存者获胜。</p><p>猫猫卡组合：两张同种随机拿对手一张，三张同种可以指定牌名，五种各一张可以选公共牌堆中一张非爆炸猫牌。换完还要正常摸牌。万能猫能补任意一种。</p><div id="card-rules"></div></div>
+  <div class="guide-body"><p><a href="./rules.html">Exploding Kittens 官方卡牌中文速查</a></p><p>每人开局一条命、1 张拆弹和 5 张随机功能牌。摸牌前可以出任意张牌，也可以直接摸。摸到爆炸猫时，用拆弹决定放回位置，没有拆弹就出局。最后一名幸存者获胜。</p><p>猫猫卡组合：两张同种随机拿对手一张，三张同种可以指定牌名，五种各一张可以选公共牌堆中一张非爆炸猫牌。换完还要正常摸牌。万能猫能补任意一种。</p><p>否决与不响应：有人出功能牌或猫猫卡组合后，有 6.5 秒响应时间，其他人可以打「否决」取消它，否决也能再被否决。不想否决就点「不响应」，所有人都选完会提前结算，不用干等；选了不响应，这一轮就不能再否决。谁点了不响应不会显示给别人。如果两人同时否决，先到的生效，后到的会被退回，否决牌留在手里，不会白白用掉。</p><div id="card-rules"></div></div>
 </dialog>
 </body>
 </html>
