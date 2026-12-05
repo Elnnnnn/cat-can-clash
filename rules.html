@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1b142b">
+<title>Exploding Kittens · 中文规则速查</title>
+<style>
+:root{color-scheme:dark;--bg:#1b142b;--panel:#291f3e;--line:#57476d;--ink:#fff0d5;--muted:#dac9e6;--gold:#ffd079}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(ellipse at 50% 0,#432852 0%,var(--bg) 65%);color:var(--ink);font:16px/1.55 system-ui,sans-serif;min-height:100svh}
+a{color:var(--gold);text-underline-offset:3px}button,input{font:inherit}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.shell{width:min(760px,100% - 30px);margin:auto}header{border-bottom:1px solid var(--line);padding:13px 0}.title{margin:22px 0 0;font-size:clamp(30px,7vw,56px);line-height:1.1;color:var(--gold)}.subtitle{margin:5px 0 16px;color:var(--muted);font-size:1.1rem}
+.basics{padding:12px 15px;border:1px solid var(--line);border-radius:13px;background:var(--panel)}.basics h2{margin:0;font-size:1rem}.basics p{margin:5px 0 0;color:var(--muted)}
+.search{margin:19px 0 10px}.search label{display:block;font-weight:750;margin-bottom:5px}.search input{width:100%;min-height:45px;padding:8px 12px;border-radius:9px;border:1px solid var(--line);background:#241a37;color:var(--ink)}.search p{font-size:.86rem;color:var(--muted);margin:5px 0}
+.cards h2{font-size:1rem;color:var(--gold);margin:17px 0 7px}.cards details{background:var(--panel);border:1px solid var(--line);border-radius:11px;margin:0 0 6px}.cards summary{min-height:43px;padding:9px 11px;cursor:pointer}.cards summary strong{overflow-wrap:anywhere}.cards summary small{color:var(--muted);margin-left:7px}.cards details p{margin:0;padding:0 12px 10px;color:var(--ink)}.cards details .source{font-size:.83rem}
+footer{padding:14px 0 24px;color:var(--muted);font-size:.87rem}footer p{margin:8px 0}
+</style>
+</head>
+<body><div class="shell">
+  <header><a href="./">返回《引线猫》</a></header>
+  <main>
+    <h1 class="title">Exploding Kittens</h1>
+    <p class="subtitle">官方卡牌中文规则速查</p>
+    <section class="basics" aria-labelledby="basics-heading">
+      <h2 id="basics-heading">原版回合规则</h2>
+      <p>轮到你时，可以先出任意张功能牌，通常以抽一张牌结束回合。抽到 <b>Exploding Kitten</b> 时立即处理。没有 <b>Defuse</b> 就出局，最后一名仍在游戏里的玩家获胜。<a href="https://www.explodingkittens.com/pages/rules-kittens">原版官方说明</a></p>
+    </section>
+    <div class="search" id="search-panel" hidden>
+      <label for="query">查找卡牌</label>
+      <input id="query" type="search" placeholder="输入英文牌名或中文关键词" autocomplete="off">
+      <p id="matches" role="status"></p>
+    </div>
+    <div class="cards" id="cards"></div>
+  </main>
+  <footer><p>英文名称和牌效以对应版本的官方说明为准。中文释义用于查阅。<a href="https://www.explodingkittens.com/pages/comprehensive-field-guide">官方卡牌指南</a> · <a href="https://www.explodingkittens.com/pages/instructions">各版本官方说明</a></p></footer>
+</div>
+<script>
+(() => {
+  'use strict';
+  const sources={
+    original:['原版说明','https://www.explodingkittens.com/pages/rules-kittens'],
+    party:['Party Pack 说明','https://ek.explodingkittens.com/downloads/rules/EK_Party_Pack-Rules_wAttack.pdf'],
+    imploding:['Imploding Kittens 扩展说明','https://www.explodingkittens.com/pages/rules-imploding-kittens'],
+    streaking:['Streaking Kittens 扩展说明','https://ek.explodingkittens.com/downloads/rules/Streaking_Kittens-Rules.pdf'],
+    barking:['Barking Kittens 扩展说明','https://www.explodingkittens.com/pages/rules-barking-kittens'],
+    zombie:['Zombie Kittens 说明','https://www.explodingkittens.com/pages/how-to-play-zombie-kittens']
+  };
+  const groups=[
+    ['原版牌和组合',[
+      ['Exploding Kitten','爆炸猫／炸弹猫','抽到时立即亮牌。能打出 Defuse 就保命，否则出局。','original'],
+      ['Defuse','拆弹','抽到爆炸猫时使用。弃掉拆弹牌，将爆炸猫秘密放回牌堆任意位置，结束当前回合。','original'],
+      ['Attack (2x)','攻击','免抽牌并结束自己的回合，让下家连走两回合。被攻击者可以再打攻击牌，把当前及尚未完成的回合与新攻击叠加后转给下一位目标。','original'],
+      ['Skip','跳过','跳过当前一个回合，免抽牌。如果还欠额外回合，需要继续处理它们。','original'],
+      ['Nope','否决','在其他动作开始前取消多数牌效，包括另一张 Nope。Exploding Kitten 和 Defuse 无法被否决。','original'],
+      ['Shuffle','洗牌','打乱整个抽牌堆，之后继续当前回合。','original'],
+      ['See the Future (3x)','预知未来','私下查看牌堆顶的三张牌，按原顺序盖回，继续当前回合。','original'],
+      ['Favor','索牌','指定一名玩家给你一张手牌，由对方决定给哪张。','original'],
+      ['Two of a Kind','同名两张／猫牌组合','打出两张同名牌，随机拿走一名玩家的一张手牌。官方进阶组合允许用同名功能牌组对，其自身牌效在这次出牌中不生效。','original'],
+      ['Three of a Kind','同名三张','打出三张同名牌，指定玩家和你想要的牌。对方持有就交给你，否则你拿不到牌。','original']
+    ]],
+    ['看牌、改牌和抽牌',[
+      ['Alter the Future (3x)','改写未来','私下查看牌堆顶三张，自由调整顺序后盖回。之后继续当前回合。','party'],
+      ['Alter the Future (5x)','改写未来五张','私下查看牌堆顶五张，自由调整顺序后盖回。','streaking'],
+      ['Alter the Future (3x) NOW','立即改写未来','私下查看并重排牌堆顶三张。即使在其他玩家的回合也能出这张牌，但必须赶在对方的动作开始前。','barking'],
+      ['See the Future (5x)','预知未来五张','私下查看牌堆顶五张，按原顺序盖回。','streaking'],
+      ['Share the Future (3x)','分享未来','查看并重排牌堆顶三张，只把新顺序给下家看，再把牌盖回牌堆。','barking'],
+      ['Draw from the Bottom','从底部抽牌','从抽牌堆底抽一张来结束当前回合。','party'],
+      ['Swap Top and Bottom','交换顶牌和底牌','把抽牌堆最上和最下两张互换，全程盖着。','streaking'],
+      ['Bury','埋牌','抽一张并查看，然后秘密把它放回抽牌堆任意位置。这次抽牌结束你的回合。面前有 I’ll Take That 时无法使用。','barking']
+    ]],
+    ['扩展牌与特殊情况',[
+      ['Reverse','反转','反转轮转方向，并免抽牌结束当前回合。两人局按普通 Skip 处理。','imploding'],
+      ['Targeted Attack (2x)','指定攻击','免抽牌并指定一名玩家连走两回合。再出攻击牌时，当前和剩余回合会与新攻击叠加。','imploding'],
+      ['Personal Attack (3x)','自我攻击','让自己连续走三回合。当前回合计入这三回合，可与其他攻击牌叠加。','barking'],
+      ['Super Skip','超级跳过','免抽牌，立刻跳过当前和所有尚未完成的额外回合。','barking'],
+      ['I’ll Take That','这张归我','放到另一名玩家面前。下次对方抽到的牌交给你，然后弃掉此牌。如果收到爆炸猫，由你拆弹或出局。','barking'],
+      ['Streaking Kitten','裸奔猫','它在你手里时，你可以安全地藏一张爆炸猫。一旦失去这张保护牌，手里的爆炸猫就要立即处理。','streaking'],
+      ['Imploding Kitten','内爆猫','第一次抽到背面朝上的牌，把它翻成正面秘密放回任意位置。之后抽到正面朝上的这张牌时立即出局，无法用 Defuse 保命。','imploding'],
+      ['Zombie Kitten','僵尸猫','可以在爆炸时使用来保命。如果已经有人出局，还必须选一人复活。将相应的爆炸猫分别秘密放回牌堆。','zombie']
+    ]]
+  ];
+  const root=document.getElementById('cards');
+  const query=document.getElementById('query');
+  const normalize=(text)=>text.normalize('NFKC').replace(/[‘’]/g,"'").toLowerCase();
+  const rendered=groups.map(([name,cards])=>{
+    const section=document.createElement('section');
+    const heading=document.createElement('h2');
+    heading.textContent=name;
+    section.append(heading);
+    const items=cards.map(([officialName,alias,rule,source])=>{
+      const item=document.createElement('details');
+      const summary=document.createElement('summary');
+      const title=document.createElement('strong');
+      title.textContent=officialName;
+      const subtitle=document.createElement('small');
+      subtitle.textContent=alias;
+      summary.append(title,subtitle);
+      const paragraph=document.createElement('p');
+      paragraph.textContent=rule;
+      const credit=document.createElement('p');
+      credit.className='source';
+      const link=document.createElement('a');
+      [link.textContent,link.href]=sources[source];
+      credit.append(link);
+      item.append(summary,paragraph,credit);
+      section.append(item);
+      return {item,search:normalize(officialName+' '+alias)};
+    });
+    root.append(section);
+    return {section,items};
+  });
+  function filter() {
+    const terms=normalize(query.value).trim().split(/\s+/).filter(Boolean);
+    let total=0;
+    for(const {section,items} of rendered) {
+      let count=0;
+      for(const {item,search} of items) {
+        item.hidden=!terms.every(term=>search.includes(term));
+        if(!item.hidden)count++;
+      }
+      section.hidden=count===0;
+      total+=count;
+    }
+    document.getElementById('matches').textContent=total?'找到 '+total+' 条规则':'没有找到匹配的牌名。';
+  }
+  query.addEventListener('input',filter);
+  document.getElementById('search-panel').hidden=false;
+  filter();
+})();
+</script>
+</body>
+</html>
