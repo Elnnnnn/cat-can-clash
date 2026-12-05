@@ -15,8 +15,8 @@ header{display:flex;justify-content:space-between;align-items:center;border-bott
 dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink)}dialog::backdrop{background:#0d0818ca}.guide-top{position:sticky;top:0;background:var(--panel);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 14px;z-index:1}.guide-top h2{margin:0;font-size:1.1rem}.guide-body{padding:10px 14px 15px}.guide-body p{margin:3px 0 12px}.guide-body a{color:var(--gold);text-underline-offset:3px}.guide-body details{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}.guide-body details summary{cursor:pointer;font-weight:800}.guide-body details p{margin:6px 0 0;color:var(--muted)}
 @media(max-width:540px){.hero{padding:15px 0}.hero p{font-size:.85rem}.panel{padding:11px 12px}.table{padding:11px}.table-top small{font-size:.71rem}.room-line button{padding:6px 8px}.table .draw{min-height:42px}}
 </style>
-<link rel="stylesheet" href="./tabletop.css?v=deck-2">
-<script src="./multiplayer.js?v=deck-4" defer></script>
+<link rel="stylesheet" href="./tabletop.css?v=deck-3">
+<script src="./multiplayer.js?v=deck-5" defer></script>
 </head>
 <body><div class="shell">
   <header><span class="brand"><i aria-hidden="true">✦</i>好友卡牌对战</span><button id="help" type="button" aria-haspopup="dialog">查牌规则</button></header>
@@ -32,7 +32,7 @@ dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding
       </form>
     </section>
     <section id="game" hidden aria-label="对局">
-      <div class="room-line panel"><div><strong>房间 <span id="code"></span></strong><small id="count"></small></div><div class="actions"><button id="copy">复制邀请</button><button id="leave">退出</button></div></div>
+      <div class="room-line panel"><div><strong>房间 <span id="code"></span></strong><small id="count"></small></div><div class="actions"><button id="copy">复制邀请</button><button id="end-round" hidden>结束本局</button><button id="leave">退出</button></div></div>
       <input id="link-fallback" aria-label="邀请链接" readonly hidden>
       <section id="table" class="table tabletop" aria-label="公共牌桌">
         <div id="roster" class="roster" aria-label="桌上玩家"></div>
@@ -55,11 +55,12 @@ dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding
             <span class="fuse-symbol" aria-hidden="true">✷</span>
             <span>爆炸猫</span>
           </div>
-          <div id="defuse-panel" class="turn-panel" hidden>
-            <label for="placement">放回牌堆第 <output id="placement-value">1</output> 张</label>
+          <div id="defuse-panel" class="turn-panel defuse-panel" hidden>
+            <div class="defuse-head"><label for="placement">放回牌堆第 <output id="placement-value">1</output> 张 · 共 <span id="placement-total">1</span> 个位置</label><small id="defuse-clock"></small></div>
             <input id="placement" type="range" min="1" max="1" value="1">
+            <div class="placement-quick"><button id="place-top" type="button">放顶</button><input id="placement-number" type="number" inputmode="numeric" min="1" max="1" value="1" aria-label="输入放回位置"><button id="place-bottom" type="button">放底</button></div>
             <small>第 1 张是牌堆顶。放回的位置只有你知道。</small>
-            <div class="actions"><button id="place" class="primary">拆弹并放回</button><button id="random-place">随机放回</button><button id="surrender">放弃拆弹</button></div>
+            <div class="actions"><button id="place" class="primary">拆弹 · 放牌堆顶</button><button id="random-place">随机放回</button><button id="surrender">放弃拆弹</button></div>
           </div>
         </div>
         <section id="hand-panel" class="hand-panel" hidden aria-label="你的手牌">

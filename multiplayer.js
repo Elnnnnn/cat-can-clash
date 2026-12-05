@@ -51,6 +51,7 @@
   let comboTarget='';
   let comboChoice='';
   let exchangeIndex=0;
+  let exchangeCard='';
   let exchangeSignature='';
   let exchangeFrame=0;
   let placement=1;
@@ -104,7 +105,7 @@
   }
 
   function resetCombo() {
-    comboMode=false;comboSlots.clear();comboTarget='';comboChoice='';exchangeIndex=0;exchangeSignature='';
+    comboMode=false;comboSlots.clear();comboTarget='';comboChoice='';exchangeIndex=0;exchangeCard='';exchangeSignature='';
   }
   function canCombo() {
     return room?.phase==='turn' && room.actor===room.you && !room.peek.length
@@ -211,13 +212,14 @@
   function selectExchange(index,scroll=true) {
     const items=room?.exchange??[];
     exchangeIndex=Math.max(0,Math.min(items.length-1,index));
+    exchangeCard=items[exchangeIndex]??'';
     const track=el('exchange-track');
     for(const [i,item] of [...track.children].entries()) item.setAttribute('aria-pressed',String(i===exchangeIndex));
     el('exchange-slider').value=exchangeIndex+1;
     el('exchange-prev').disabled=busy || exchangeIndex===0;
     el('exchange-next').disabled=busy || exchangeIndex>=items.length-1;
     el('exchange-confirm').disabled=busy || !items.length || deadlineReached();
-    el('exchange-confirm').textContent=items.length?'兑换 '+cards[items[exchangeIndex]][1]:'确认兑换';
+    el('exchange-confirm').textContent=exchangeCard?'确认兑换 · '+cards[exchangeCard][1]:'确认兑换';
     const chosen=track.children[exchangeIndex];
     if(scroll && chosen) {
       const current=chosen.getBoundingClientRect();
@@ -249,6 +251,7 @@
     const changed=signature!==exchangeSignature || !track.children.length;
     if(changed) {
       exchangeSignature=signature;
+      exchangeIndex=Math.max(0,items.indexOf(exchangeCard));
       track.replaceChildren(...items.map((card,index)=>{
         const [symbol,name]=cards[card];
         const button=document.createElement('button');
@@ -266,6 +269,21 @@
     selectExchange(exchangeIndex,changed);
   }
 
+  function describePending(pending,owner) {
+    const aimed=pending.target==null?null:room.players[pending.target].name;
+    if(pending.rounds && aimed) return owner+' 打出'+pending.name+' → '+aimed+' 连续行动 '+pending.rounds+' 回合';
+    if(aimed) return owner+' 对 '+aimed+' 打出'+pending.name;
+    return owner+' 打出'+pending.name;
+  }
+  function setPlacement(value) {
+    const total=(room?.stock??0)+1;
+    placement=Math.max(1,Math.min(total,Math.round(Number(value))||1));
+    el('placement').value=placement;
+    el('placement-number').value=placement;
+    el('placement-value').textContent=placement;
+    el('place').textContent=placement===1?'拆弹 · 放牌堆顶':placement===total?'拆弹 · 放牌堆底':'拆弹 · 放第 '+placement+' 张';
+  }
+
   function render() {
     el('entry').hidden=Boolean(room);
     el('game').hidden=!room;
@@ -279,7 +297,7 @@
     const up=actor===you;
     const count=players.filter((p)=>!p.left).length;
     const reacting=inNope && !players[you].left && players[you].life>0;
-    const effect=inNope?players[actor].name+' · '+pending.name+(pending.target==null?'':' → '+players[pending.target].name)+(pending.rounds?' · '+pending.rounds+' 回合':''):'';
+    const effect=inNope?describePending(pending,players[actor].name):'';
     el('code').textContent=display(room.code);
     el('count').textContent=count+' / 15 人';
     el('phase').textContent=inDefuse?'抽到爆炸猫':inNope?'出牌待结算':inTurn?(up?'轮到你':players[actor].name+' 的回合'):phase==='lobby'?'等待玩家':'对局结束';
@@ -288,6 +306,7 @@
       : inNope ? effect+(pending.canceled?'（已被否决，可反制）':'（等待响应）')
       : inTurn ? (up?'可以继续出牌，也可以直接摸牌。':'等待 '+players[actor].name+' 出牌或摸牌。')
       : phase==='finished' ? (winner===null?'本局结束。':winner===you?'你是最后的幸存者！':players[winner].name+' 获胜！')
+        +(host===you?' 新朋友现在可以用邀请链接加入，到齐后点「再来一局」。':' 等待房主开下一局，新朋友现在可以加入。')
       : count<2?'复制邀请链接。至少两人加入后即可开局。':'玩家已到齐，房主可以开局。';
     el('table').classList.toggle('danger',inDefuse);
     el('table').classList.toggle('in-play',active);
@@ -299,16 +318,18 @@
     el('pass').disabled=busy || !reacting || pending.passed || deadlineReached();
     el('pass').textContent=inNope && pending.passed?'已放行':'不响应';
     el('defuse-panel').hidden=!inDefuse || !up;
-    el('placement').max=room.stock+1;
-    el('placement').value=Math.min(placement,room.stock+1);
-    el('placement-value').textContent=el('placement').value;
-    for(const id of ['place','random-place','surrender','placement']) el(id).disabled=busy || deadlineReached();
+    el('placement').max=el('placement-number').max=room.stock+1;
+    el('placement-total').textContent=room.stock+1;
+    if(document.activeElement!==el('placement-number')) setPlacement(placement);
+    for(const id of ['place','random-place','surrender','placement','placement-number','place-top','place-bottom']) el(id).disabled=busy || deadlineReached();
     el('start').hidden=active || host!==you;
     el('start').disabled=busy || count<2;
     el('start').textContent=phase==='finished'?'再来一局':'开始对局';
     el('back-to-lobby').hidden=phase!=='finished' || host!==you;
     el('back-to-lobby').disabled=busy;
     el('leave').disabled=busy;
+    el('end-round').hidden=!active || host!==you;
+    el('end-round').disabled=busy;
     el('draw-zone').hidden=!active;
     el('draw').disabled=busy || !inTurn || !up || Boolean(peek.length) || deadlineReached();
     el('draw').classList.toggle('empty-deck',room.stock===0);
@@ -356,8 +377,9 @@
     const seconds=Math.max(0,Math.ceil((localDeadline-now)/1000));
     el('clock').textContent=seconds+' 秒'+remaining;
     if(room.phase==='nope') el('reaction-clock').textContent=seconds+' 秒可响应';
+    if(room.phase==='defuse') el('defuse-clock').textContent=seconds+' 秒后随机放回';
     if (seconds===0) {
-      for(const id of ['draw','play','keep','swap','nope','pass','place','random-place','surrender','combo-mode','combo-play','exchange-confirm']) el(id).disabled=true;
+      for(const id of ['draw','play','keep','swap','nope','pass','place','random-place','surrender','place-top','place-bottom','placement-number','combo-mode','combo-play','exchange-confirm']) el(id).disabled=true;
       if (!busy && !reading && now>=retryAt) {
         retryAt=now+1800;
         void mutate('tick');
@@ -440,16 +462,23 @@
     if (!activePhase(room.phase) || confirm('确定离开这场对局？')) void mutate('leave');
   });
   el('start').addEventListener('click',()=>void mutate('start'));
+  el('end-round').addEventListener('click',()=>{
+    if(confirm('结束本局后，所有人回到结算页，可以补人或再来一局。确定结束？')) void mutate('end');
+  });
   el('back-to-lobby').addEventListener('click',()=>void mutate('lobby'));
   el('draw').addEventListener('click',()=>void mutate('draw'));
   el('keep').addEventListener('click',()=>void mutate('order',{choice:'keep'}));
   el('swap').addEventListener('click',()=>void mutate('order',{choice:'swap'}));
   el('nope').addEventListener('click',()=>void mutate('play',{card:'nope'}));
   el('pass').addEventListener('click',()=>void mutate('pass'));
-  el('placement').addEventListener('input',()=>{
-    placement=Number(el('placement').value);el('placement-value').textContent=placement;
+  el('placement').addEventListener('input',()=>setPlacement(el('placement').value));
+  el('placement-number').addEventListener('change',()=>setPlacement(el('placement-number').value));
+  el('place-top').addEventListener('click',()=>setPlacement(1));
+  el('place-bottom').addEventListener('click',()=>setPlacement((room?.stock??0)+1));
+  el('place').addEventListener('click',()=>{
+    setPlacement(el('placement-number').value);
+    void mutate('place',{position:placement});
   });
-  el('place').addEventListener('click',()=>void mutate('place',{position:Number(el('placement').value)}));
   el('random-place').addEventListener('click',()=>void mutate('place',{position:'random'}));
   el('surrender').addEventListener('click',()=>{
     if(confirm('放弃拆弹后，你将立即出局。确定放弃？')) void mutate('surrender');
@@ -470,7 +499,8 @@
   el('exchange-slider').addEventListener('input',event=>selectExchange(Number(event.target.value)-1));
   el('exchange-track').addEventListener('scroll',syncExchangeScroll,{passive:true});
   el('exchange-confirm').addEventListener('click',()=>{
-    void mutate('combo',{slots:[...comboSlots],choice:room.exchange[exchangeIndex]});
+    if(!exchangeCard || !room.exchange.includes(exchangeCard)) {message('请重新选择要兑换的牌。',true);return;}
+    void mutate('combo',{slots:[...comboSlots],choice:exchangeCard});
   });
   el('target').addEventListener('change',(event)=>{target=event.target.value;renderDetail();});
   el('play').addEventListener('click',()=>{

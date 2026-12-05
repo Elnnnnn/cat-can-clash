@@ -53,7 +53,7 @@ Deno.serve(async (request) => {
   if (request.method!=='POST') return reply({error:'请求方式无效'},405);
   try {
     const input=await readInput(request);
-    if (!input || !['create','join','get','start','lobby','leave','play','pass','tick','order','draw','combo','place','surrender'].includes(input.action)
+    if (!input || !['create','join','get','start','lobby','end','leave','play','pass','tick','order','draw','combo','place','surrender'].includes(input.action)
         || typeof input.token!=='string' || !/^[0-9a-f]{64}$/.test(input.token)) throw new GameError('请求无效');
     if (input.action==='create' || input.action==='join') {
       if (typeof input.name!=='string') throw new GameError('请输入昵称');
