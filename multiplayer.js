@@ -111,7 +111,7 @@
     const kinds=[...comboSlots].map(index=>room.hand[index]);
     const ordinary=kinds.filter(card=>card!=='wild');
     if([2,3].includes(kinds.length) && new Set(ordinary).size<=1) return kinds.length;
-    if(kinds.length===5 && new Set(ordinary).size===ordinary.length) return 5;
+    if(kinds.length===5 && new Set(kinds).size===5) return 5;
     return 0;
   }
   function renderHand() {
@@ -190,7 +190,7 @@
     const size=selectedCombo();
     el('combo-title').textContent='已选 '+comboSlots.size+' 张猫猫卡';
     el('combo-description').textContent=size===5?'选一张牌面兑换。换完仍需正常摸牌。':
-      size===3?'指定玩家和一张牌名。':size===2?'指定玩家，随机拿走对方一张牌。':'选两张或三张同种猫，或者五种各一张。万能猫可补位。';
+      size===3?'指定玩家和一张牌名。':size===2?'指定玩家，随机拿走对方一张牌。':'选两张或三张同种猫，或者五种各一张。五张组合最多用一张万能猫。';
     const targetField=el('combo-target');
     targetField.hidden=!(size===2 || size===3);
     targetField.replaceChildren(new Option('选择玩家',''),...room.players.flatMap((p,i)=>!p.left&&p.life>0&&i!==room.you&&p.cards?[new Option(p.name,String(i))]:[]));

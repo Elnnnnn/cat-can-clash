@@ -105,7 +105,7 @@ function legalCats(cards) {
   if(![2,3,5].includes(cards.length) || cards.some(card=>!CATS.includes(card) && card!=='wild')) return false;
   const ordinary=cards.filter(card=>card!=='wild');
   const types=new Set(ordinary).size;
-  return cards.length===5?types===ordinary.length:types<=1;
+  return cards.length===5?new Set(cards).size===5:types<=1;
 }
 function choices(deck) {
   return CARDS.filter(card=>deck.includes(card));
@@ -275,10 +275,10 @@ export function view(state,index,now) {
   const actor=players[index];
   const own=state.actor===index && state.phase==='turn' && alive(actor);
   const ordinary=new Set(actor.hand.filter(card=>CATS.includes(card)));
-  const wilds=actor.hand.filter(card=>card==='wild').length;
+  const wild=actor.hand.includes('wild');
   return {...shared,you:index,hand:actor.hand,stock:deck?.length??0,serverTime:now,
     peek:own && looking?deck.slice(0,2):[],
-    exchange:own && !looking && ordinary.size+wilds>=5?choices(deck):[],
+    exchange:own && !looking && ordinary.size+(wild?1:0)>=5?choices(deck):[],
     pending:pending?{name:pending.card==='combo'?pending.size+' 张猫猫卡组合':names[pending.card],canceled:pending.count%2===1}:null,
     players:players.map(p=>({name:p.name,life:p.life,left:p.left,cards:p.hand.length}))};
 }
