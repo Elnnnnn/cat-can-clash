@@ -15,7 +15,7 @@ const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body)
 const hex = (bytes: Uint8Array) => Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
 
 async function database(operation: string, code: string, state: unknown = null, version: number | null = null) {
-  const response = await fetch(url+'/rest/v1/rpc/fuse_cat_room',{
+  const response = await fetch(url+'/rest/v1/rpc/fuse_cat_deck_room',{
     method:'POST', headers:{apikey:key!,Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:JSON.stringify({operation,room_code:code,room_state:state,expected_version:version})
   });
@@ -53,7 +53,7 @@ Deno.serve(async (request) => {
   if (request.method!=='POST') return reply({error:'请求方式无效'},405);
   try {
     const input=await readInput(request);
-    if (!input || !['create','join','get','start','leave','play','tick','order','draw'].includes(input.action)
+    if (!input || !['create','join','get','start','leave','play','tick','order','draw','combo','place','surrender'].includes(input.action)
         || typeof input.token!=='string' || !/^[0-9a-f]{64}$/.test(input.token)) throw new GameError('请求无效');
     if (input.action==='create' || input.action==='join') {
       if (typeof input.name!=='string') throw new GameError('请输入昵称');
@@ -83,7 +83,7 @@ Deno.serve(async (request) => {
       } else if (await database('write',input.code,state,before)) {
         return reply(result.left?{left:true}:view(state,result.index,Date.now()));
       }
-      if (['draw','play','tick','order'].includes(input.action)) throw new GameError('对局已更新，请重试');
+      if (['draw','play','tick','order','combo','place','surrender'].includes(input.action)) throw new GameError('对局已更新，请重试');
     }
     throw new GameError('房间操作较忙，请重试');
   } catch (error) {

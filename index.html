@@ -15,13 +15,13 @@ header{display:flex;justify-content:space-between;align-items:center;border-bott
 dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink)}dialog::backdrop{background:#0d0818ca}.guide-top{position:sticky;top:0;background:var(--panel);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 14px;z-index:1}.guide-top h2{margin:0;font-size:1.1rem}.guide-body{padding:10px 14px 15px}.guide-body p{margin:3px 0 12px}.guide-body a{color:var(--gold);text-underline-offset:3px}.guide-body details{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}.guide-body details summary{cursor:pointer;font-weight:800}.guide-body details p{margin:6px 0 0;color:var(--muted)}
 @media(max-width:540px){.hero{padding:15px 0}.hero p{font-size:.85rem}.panel{padding:11px 12px}.table{padding:11px}.table-top small{font-size:.71rem}.room-line button{padding:6px 8px}.table .draw{min-height:42px}}
 </style>
-<link rel="stylesheet" href="./tabletop.css?v=1">
-<script src="./multiplayer.js?v=table-1" defer></script>
+<link rel="stylesheet" href="./tabletop.css?v=deck-1">
+<script src="./multiplayer.js?v=deck-1" defer></script>
 </head>
 <body><div class="shell">
   <header><span class="brand"><i aria-hidden="true">✦</i>好友卡牌对战</span><button id="help" type="button" aria-haspopup="dialog">查牌规则</button></header>
   <main>
-    <div class="hero"><h1>引线猫</h1><p>抽到爆弹，倒计时开始。冷却它，或把危险交给下家。</p></div>
+    <div class="hero"><h1>引线猫</h1><p>一条命。先出牌，再摸牌。遇到爆炸猫时用拆弹保命。</p></div>
     <section id="entry" class="panel" aria-labelledby="lobby-title">
       <h2 id="lobby-title">好友房间</h2>
       <p>2–15 人。输入昵称，用邀请链接组局。</p>
@@ -41,6 +41,7 @@ dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding
             <div class="table-top"><strong id="phase"></strong><small id="clock"></small></div>
             <p id="status"></p>
             <button id="start" class="primary" hidden>开始对局</button>
+            <button id="nope" class="turn-nope" hidden>打出否决</button>
             <div id="peek" class="peek" hidden><small>只有你能看到。左边是牌堆顶。</small><strong id="peek-cards"></strong><div class="actions"><button id="keep">保留顺序</button><button id="swap">交换顺序</button></div></div>
           </div>
           <div id="draw-zone" class="draw-zone" hidden>
@@ -52,14 +53,28 @@ dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding
           </div>
           <div id="fuse-marker" class="fuse-marker" hidden>
             <span class="fuse-symbol" aria-hidden="true">✷</span>
-            <span>引线</span>
-            <strong id="fuse-power"></strong>
+            <span>爆炸猫</span>
+          </div>
+          <div id="defuse-panel" class="turn-panel" hidden>
+            <label for="placement">放回牌堆第 <output id="placement-value">1</output> 张</label>
+            <input id="placement" type="range" min="1" max="1" value="1">
+            <small>第 1 张是牌堆顶。放回的位置只有你知道。</small>
+            <div class="actions"><button id="place" class="primary">拆弹并放回</button><button id="random-place">随机放回</button><button id="surrender">放弃拆弹</button></div>
           </div>
         </div>
         <section id="hand-panel" class="hand-panel" hidden aria-label="你的手牌">
-          <div class="hand-header"><h2>你的手牌</h2><small>点牌看效果</small></div>
+          <div class="hand-header"><h2>你的手牌</h2><button id="combo-mode" type="button" aria-pressed="false" hidden>猫猫卡组合</button></div>
           <div class="hand-rail"><div id="hand" class="hand"></div></div>
           <div id="card-detail" class="card-detail" hidden><strong id="card-title"></strong><p id="card-description"></p><div class="actions"><select id="target" aria-label="选择目标玩家" hidden></select><button id="play" class="primary">打出此牌</button></div></div>
+          <div id="combo-detail" class="card-detail combo-detail" hidden>
+            <strong id="combo-title">选择猫猫卡</strong>
+            <p id="combo-description"></p>
+            <div class="actions"><select id="combo-target" aria-label="组合目标玩家" hidden></select><select id="combo-choice" aria-label="指定牌名" hidden></select><button id="combo-play" class="primary" hidden>打出组合</button></div>
+            <div id="exchange" class="exchange" hidden>
+              <div id="exchange-track" class="exchange-track" aria-label="可兑换牌面"></div>
+              <div class="exchange-actions"><button id="exchange-prev" type="button" aria-label="上一张">‹</button><input id="exchange-slider" type="range" min="1" value="1" aria-label="滑动选兑换牌"><button id="exchange-next" type="button" aria-label="下一张">›</button><button id="exchange-confirm" class="primary">确认兑换</button></div>
+            </div>
+          </div>
         </section>
       </section>
       <section class="panel log-panel" aria-label="对局记录"><h2>对局记录</h2><ol id="records" class="records"></ol></section>
@@ -69,7 +84,7 @@ dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding
 </div>
 <dialog id="guide" aria-labelledby="guide-heading">
   <div class="guide-top"><h2 id="guide-heading">查牌规则</h2><button id="close-guide" autofocus>关闭</button></div>
-  <div class="guide-body"><p><a href="./rules.html">Exploding Kittens 官方卡牌中文速查</a></p><p>每人开局 2 点生命、4 张手牌。轮到你时，可以先用 1 张战术牌，再抽牌。抽出爆弹后进入公开倒计时，存活玩家都可以响应。倒计时结束时，持有引线的人按爆弹威力扣生命。最后一名幸存者获胜。</p><div id="card-rules"></div></div>
+  <div class="guide-body"><p><a href="./rules.html">Exploding Kittens 官方卡牌中文速查</a></p><p>每人开局一条命、1 张拆弹和 5 张随机功能牌。摸牌前可以出任意张牌，也可以直接摸。摸到爆炸猫时，用拆弹决定放回位置，没有拆弹就出局。最后一名幸存者获胜。</p><p>猫猫卡组合：两张同种随机拿对手一张，三张同种可以指定牌名，五种各一张可以选公共牌堆中一张非爆炸猫牌。换完还要正常摸牌。万能猫能补任意一种。</p><div id="card-rules"></div></div>
 </dialog>
 </body>
 </html>

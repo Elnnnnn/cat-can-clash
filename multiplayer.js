@@ -1,27 +1,34 @@
 (() => {
   'use strict';
-  const endpoint='https://yytyntrgqkddfsliooke.supabase.co/functions/v1/fuse-cat-room';
+  const endpoint='https://yytyntrgqkddfsliooke.supabase.co/functions/v1/fuse-cat-deck-room';
   const el=(id)=>document.getElementById(id);
-  const tactics=['order','bottom','reverse','choose','bury','trade'];
+  const tactics=['order','bottom','reverse','choose','bury','trade','skip','attack'];
+  const cats=['lamp','scarf','box','bell','umbrella','wild'];
   const cards={
-    order:['🔀','调序','战术牌。私下查看牌堆顶两张，选择保留或交换，然后抽牌。'],
-    bottom:['↪','绕底','战术牌。立即从牌堆底抽一张，照常结算这张牌。'],
-    reverse:['↻','折返','战术牌。改变后续的轮转方向，再照常抽牌。'],
-    choose:['🎯','点名','战术牌。指定一位其他存活玩家接下一回合。你仍需先抽牌并结算可能出现的爆弹。'],
-    bury:['⬇','沉底','战术牌。把牌堆顶的一张盖着移到牌堆底，再抽新的顶牌。'],
-    trade:['⇄','交换','战术牌。选一位其他存活玩家，你们各随机交出一张手牌给对方。'],
-    cool:['❄','冷却','反应牌。爆弹倒计时中，任何存活玩家都可让威力减 1。威力变为 0 时，危机立即解除。'],
-    relay:['⚡','转接','反应牌。你持有引线时，可把它交给下一个存活玩家，计时继续。一次危机最多转接两次。'],
-    heat:['✹','加压','反应牌。引线在别人手上时，可以让爆弹威力加 1。每位玩家每次危机限一次，威力最高 3。'],
-    spark:['💣','爆弹','事件牌。抽到时触发 15 秒公开倒计时，初始威力为 1。'],
-    flare:['🔥','高压爆弹','事件牌。抽到时触发 15 秒公开倒计时，初始威力为 2。']
+    order:['⤨','调序','私下查看牌堆顶两张，可以交换顺序，随后继续本回合。'],
+    bottom:['↴','绕底','立即从牌堆底摸一张，照常结算。'],
+    reverse:['↶','折返','改变后续轮转方向，继续本回合。'],
+    choose:['◎','点名','指定其他存活玩家接走你完成当前所有回合后的下一回合。'],
+    bury:['↓','沉底','把牌堆顶一张盖着移到牌堆底，继续本回合。'],
+    trade:['⇄','交换','选一位其他存活玩家，你们各随机交出一张手牌给对方。'],
+    skip:['→','跳过','免摸牌，结束当前一个回合。'],
+    attack:['✸','攻击','免摸牌，交给下家连续行动两回合。如果你正在被攻击，未完成的回合会叠加给下家。'],
+    nope:['⊘','否决','在效果结算前可以出，包括别人的回合。否决可以反制另一张否决。'],
+    defuse:['✚','拆弹','摸到爆炸猫时使用。选位置或随机把爆炸猫放回牌堆。'],
+    lamp:['◉','夜灯猫','普通猫猫卡，可以组成两张、三张或五种猫猫卡组合。'],
+    scarf:['≈','围巾猫','普通猫猫卡，可以组成两张、三张或五种猫猫卡组合。'],
+    box:['□','纸箱猫','普通猫猫卡，可以组成两张、三张或五种猫猫卡组合。'],
+    bell:['♬','铃铛猫','普通猫猫卡，可以组成两张、三张或五种猫猫卡组合。'],
+    umbrella:['☂','伞猫','普通猫猫卡，可以组成两张、三张或五种猫猫卡组合。'],
+    wild:['✦','万能猫','在猫猫卡组合里，可以代替任意一种普通猫。'],
+    spark:['✷','爆炸猫','摸到时必须处理。没有拆弹牌就立刻出局。']
   };
-  const cardMarks={order:'⤨',bottom:'↴',reverse:'↶',choose:'◎',bury:'↓',trade:'⇄',cool:'❄',relay:'ϟ',heat:'✹'};
+  const activePhase=(phase)=>['turn','nope','defuse'].includes(phase);
   const normalize=(code)=>code.replace(/[\s-]/g,'').toUpperCase();
   const valid=(code)=>/^[0-9A-F]{16}$/.test(code??'');
   const display=(code)=>code.match(/.{4}/g).join('-');
   const invite=normalize(new URL(location.href).searchParams.get('room')??'');
-  const key=(name)=>'fuse-cat-'+name;
+  const key=(name)=>'fuse-cat-deck-'+name;
   function read(name) { try { return localStorage.getItem(key(name)); } catch { return null; } }
   function save(name,value) { try {
     if (value===null) localStorage.removeItem(key(name));
@@ -39,6 +46,13 @@
   let selected=null;
   let selectedIndex=-1;
   let target='';
+  let comboMode=false;
+  const comboSlots=new Set();
+  let comboTarget='';
+  let comboChoice='';
+  let exchangeIndex=0;
+  let exchangeSignature='';
+  let placement=1;
   let localDeadline=0;
   let retryAt=0;
   let failures=0;
@@ -65,6 +79,8 @@
       if (changed || data.deadline!==room?.deadline) localDeadline=estimate;
       else localDeadline=Math.min(localDeadline,estimate);
     } else localDeadline=0;
+    if(data.phase==='defuse' && room?.phase!=='defuse') placement=1;
+    if(data.phase!=='turn' || data.actor!==data.you) resetCombo();
     room=data;
     save('room',room.code);
     failures=0;
@@ -76,71 +92,152 @@
   }
 
   function canPlay(card) {
-    if (!room || !card || busy || performance.now()>=localDeadline || room.players[room.you].life<=0) return false;
-    if (room.phase==='crisis') {
-      const {holder,hops,pressure,heated}=room.crisis;
-      return card==='cool' || (card==='relay' && holder===room.you && hops<2) ||
-        (card==='heat' && holder!==room.you && pressure<3 && !heated);
-    }
-    if (room.phase!=='turn' || room.actor!==room.you || room.used || room.peek.length || !tactics.includes(card)) return false;
-    if (['order','bury'].includes(card) && room.stock<2) return false;
-    if (card==='bottom' && !room.stock) return false;
+    if(!room || !card || busy || performance.now()>=localDeadline || room.players[room.you].life<=0) return false;
+    if(room.phase==='nope') return card==='nope';
+    if(room.phase!=='turn' || room.actor!==room.you || room.peek.length || !tactics.includes(card)) return false;
+    if(['order','bury'].includes(card) && room.stock<2) return false;
+    if(card==='bottom' && !room.stock) return false;
     return card!=='trade' || room.hand.length>=2;
   }
 
+  function resetCombo() {
+    comboMode=false;comboSlots.clear();comboTarget='';comboChoice='';exchangeIndex=0;exchangeSignature='';
+  }
+  function canCombo() {
+    return room?.phase==='turn' && room.actor===room.you && !room.peek.length
+      && room.hand.filter(card=>cats.includes(card)).length>=2;
+  }
+  function selectedCombo() {
+    const kinds=[...comboSlots].map(index=>room.hand[index]);
+    const ordinary=kinds.filter(card=>card!=='wild');
+    if([2,3].includes(kinds.length) && new Set(ordinary).size<=1) return kinds.length;
+    if(kinds.length===5 && new Set(ordinary).size===ordinary.length) return 5;
+    return 0;
+  }
   function renderHand() {
     const hand=el('hand');
-    const focusedIndex=hand.contains(document.activeElement) ? document.activeElement.dataset.index : undefined;
+    const focusedIndex=hand.contains(document.activeElement)?document.activeElement.dataset.index:undefined;
+    if(!canCombo()) resetCombo();
+    el('combo-mode').hidden=!canCombo();
+    el('combo-mode').disabled=busy || performance.now()>=localDeadline;
+    el('combo-mode').setAttribute('aria-pressed',String(comboMode));
     hand.style.setProperty('--hand-count',room.hand.length);
     hand.replaceChildren(...room.hand.map((card,index)=>{
-      const [,name]=cards[card];
+      const [icon,name]=cards[card];
+      const isCat=cats.includes(card);
       const button=document.createElement('button');
-      button.className='card'+(tactics.includes(card)?'':' reaction');
+      button.className='card'+(isCat?' cat':tactics.includes(card)?'':' reaction');
+      button.classList.toggle('combo-muted',comboMode && !isCat);
       button.type='button';
       button.dataset.index=String(index);
-      button.setAttribute('aria-pressed',String(selectedIndex===index));
+      button.setAttribute('aria-pressed',String(comboMode?comboSlots.has(index):selectedIndex===index));
       const distance=index-(room.hand.length-1)/2;
-      button.style.setProperty('--angle',(distance*3.8)+'deg');
-      button.style.setProperty('--drop',(distance*distance*1.65)+'px');
-      button.style.setProperty('--card-layer',index+1);
+      button.style.setProperty('--angle',Math.max(-14,Math.min(14,distance*3.8))+'deg');
+      button.style.setProperty('--drop',Math.min(15,distance*distance*1.65)+'px');
+      button.style.setProperty('--card-layer',Math.min(index+1,10));
       const mark=document.createElement('i');
-      mark.textContent=cardMarks[card];
+      mark.textContent=icon;
       mark.setAttribute('aria-hidden','true');
       const title=document.createElement('b');
       title.textContent=name;
       const category=document.createElement('small');
-      category.textContent=tactics.includes(card)?'战术牌':'反应牌';
+      category.textContent=isCat?'猫猫卡':card==='nope'?'反应牌':card==='defuse'?'拆弹牌':'功能牌';
       button.append(title,mark,category);
       button.addEventListener('click',()=>{
+        if(comboMode) {
+          if(!isCat) return;
+          if(comboSlots.has(index)) comboSlots.delete(index);
+          else if(comboSlots.size<5) comboSlots.add(index);
+          button.setAttribute('aria-pressed',String(comboSlots.has(index)));
+          renderCombo();
+          return;
+        }
         target=selected===card?target:'';
         selected=card;
         selectedIndex=index;
-        for (const child of hand.children) child.setAttribute('aria-pressed',String(child===button));
+        for(const child of hand.children) child.setAttribute('aria-pressed',String(child===button));
         renderDetail();
       });
       return button;
     }));
-    if (!room.hand.length) hand.textContent='手牌已用完';
-    if (focusedIndex!==undefined) hand.children[focusedIndex]?.focus({preventScroll:true});
+    if(!room.hand.length) hand.textContent='手牌已用完';
+    if(focusedIndex!==undefined) hand.children[focusedIndex]?.focus({preventScroll:true});
     renderDetail();
+    renderCombo();
   }
-
   function renderDetail() {
-    el('card-detail').hidden=!selected;
-    if (!selected) return;
+    el('card-detail').hidden=!selected || comboMode;
+    if(!selected || comboMode) return;
     const [icon,name,rule]=cards[selected];
     el('card-title').textContent=icon+' '+name;
     el('card-description').textContent=rule;
     const needsTarget=['choose','trade'].includes(selected);
     const select=el('target');
     select.hidden=!needsTarget;
-    if (needsTarget) {
+    if(needsTarget) {
       const options=room.players.flatMap((p,i)=>i!==room.you && !p.left && p.life>0 && (selected!=='trade' || p.cards)
-        ? [new Option(p.name,String(i))] : []);
+        ? [new Option(p.name,String(i))]:[]);
       select.replaceChildren(new Option('选择目标',''),...options);
-      select.value=options.some((option)=>option.value===target)?target:'';
+      select.value=options.some(option=>option.value===target)?target:'';
     }
-    el('play').disabled=!canPlay(selected) || (needsTarget&&!select.value);
+    const play=el('play');
+    play.hidden=cats.includes(selected) || selected==='defuse';
+    play.disabled=!canPlay(selected) || (needsTarget&&!select.value);
+  }
+  function renderCombo() {
+    el('combo-detail').hidden=!comboMode;
+    if(!comboMode) return;
+    const size=selectedCombo();
+    el('combo-title').textContent='已选 '+comboSlots.size+' 张猫猫卡';
+    el('combo-description').textContent=size===5?'选一张牌面兑换。换完仍需正常摸牌。':
+      size===3?'指定玩家和一张牌名。':size===2?'指定玩家，随机拿走对方一张牌。':'选两张或三张同种猫，或者五种各一张。万能猫可补位。';
+    const targetField=el('combo-target');
+    targetField.hidden=!(size===2 || size===3);
+    targetField.replaceChildren(new Option('选择玩家',''),...room.players.flatMap((p,i)=>!p.left&&p.life>0&&i!==room.you&&p.cards?[new Option(p.name,String(i))]:[]));
+    targetField.value=comboTarget;
+    const cardField=el('combo-choice');
+    cardField.hidden=size!==3;
+    if(!cardField.options.length) cardField.append(new Option('选择牌名',''),...Object.keys(cards).filter(card=>card!=='spark').map(card=>new Option(cards[card][1],card)));
+    cardField.value=comboChoice;
+    const play=el('combo-play');
+    play.hidden=targetField.hidden;
+    play.disabled=busy || !targetField.value || (size===3 && !cardField.value);
+    el('exchange').hidden=size!==5;
+    if(size===5) renderExchange();
+  }
+  function selectExchange(index,scroll=true) {
+    const items=room?.exchange??[];
+    exchangeIndex=Math.max(0,Math.min(items.length-1,index));
+    const track=el('exchange-track');
+    for(const [i,item] of [...track.children].entries()) item.setAttribute('aria-pressed',String(i===exchangeIndex));
+    el('exchange-slider').value=exchangeIndex+1;
+    el('exchange-prev').disabled=busy || exchangeIndex===0;
+    el('exchange-next').disabled=busy || exchangeIndex>=items.length-1;
+    el('exchange-confirm').disabled=busy || !items.length || performance.now()>=localDeadline;
+    const chosen=track.children[exchangeIndex];
+    if(scroll && chosen) track.scrollTo({left:chosen.offsetLeft-track.offsetLeft-(track.clientWidth-chosen.offsetWidth)/2,behavior:'auto'});
+  }
+  function renderExchange() {
+    const items=room.exchange;
+    const track=el('exchange-track');
+    const signature=items.join(',');
+    if(signature!==exchangeSignature || !track.children.length) {
+      exchangeSignature=signature;
+      track.replaceChildren(...items.map((card,index)=>{
+        const [symbol,name]=cards[card];
+        const button=document.createElement('button');
+        button.type='button';button.className='exchange-card'+(cats.includes(card)?' cat':'');
+        const icon=document.createElement('i');
+        icon.textContent=symbol;icon.setAttribute('aria-hidden','true');
+        button.append(icon,name);
+        button.addEventListener('click',()=>selectExchange(index));
+        return button;
+      }));
+      if(!items.length) track.textContent='公共牌堆暂时没有可兑换的牌。';
+    }
+    el('exchange-slider').max=Math.max(1,items.length);
+    el('exchange-slider').disabled=busy || items.length<2;
+    selectExchange(exchangeIndex,false);
   }
 
   function render() {
@@ -148,22 +245,31 @@
     el('game').hidden=!room;
     for (const button of el('room-form').querySelectorAll('button')) button.disabled=busy;
     if (!room) return;
-    const {phase,players,you,actor,host,crisis,winner,peek}=room;
+    const {phase,players,you,actor,host,winner,peek,pending}=room;
     const inTurn=phase==='turn';
-    const inCrisis=phase==='crisis';
-    const active=inTurn || inCrisis;
+    const inDefuse=phase==='defuse';
+    const inNope=phase==='nope';
+    const active=activePhase(phase);
     const up=actor===you;
     const count=players.filter((p)=>!p.left).length;
     el('code').textContent=display(room.code);
     el('count').textContent=count+' / 15 人';
-    el('phase').textContent=inCrisis?'引线点燃':inTurn?(up?'轮到你':players[actor].name+' 的回合'):phase==='lobby'?'等待玩家':'对局结束';
-    el('status').textContent=inCrisis
-      ? (crisis.holder===you?'引线在你手里。':'引线在 '+players[crisis.holder].name+' 手里。')+' 威力 '+crisis.pressure+'，可出反应牌。'
-      : inTurn ? (up?(room.used?'从公共牌堆抽牌。':'打出 1 张战术牌，或直接抽牌。'):'等待 '+players[actor].name+' 出牌或抽牌。')
+    el('phase').textContent=inDefuse?'抽到爆炸猫':inNope?'出牌待结算':inTurn?(up?'轮到你':players[actor].name+' 的回合'):phase==='lobby'?'等待玩家':'对局结束';
+    el('status').textContent=inDefuse
+      ? (up?'请选择放回的位置，或点击随机放回。':players[actor].name+' 正在处理爆炸猫。')
+      : inNope ? (pending.name+(pending.canceled?' 已被否决，可再出否决反制。':' 等待其他玩家响应。'))
+      : inTurn ? (up?'可以继续出牌，也可以直接摸牌。':'等待 '+players[actor].name+' 出牌或摸牌。')
       : phase==='finished' ? (winner===null?'本局结束。':winner===you?'你是最后的幸存者！':players[winner].name+' 获胜！')
       : count<2?'复制邀请链接。至少两人加入后即可开局。':'玩家已到齐，房主可以开局。';
-    el('table').classList.toggle('danger',inCrisis);
+    el('table').classList.toggle('danger',inDefuse);
     el('table').classList.toggle('in-play',active);
+    el('nope').hidden=!inNope || !room.hand.includes('nope') || players[you].life<=0;
+    el('nope').disabled=!canPlay('nope');
+    el('defuse-panel').hidden=!inDefuse || !up;
+    el('placement').max=room.stock+1;
+    el('placement').value=Math.min(placement,room.stock+1);
+    el('placement-value').textContent=el('placement').value;
+    for(const id of ['place','random-place','surrender','placement']) el(id).disabled=busy || performance.now()>=localDeadline;
     el('start').hidden=active || host!==you;
     el('start').disabled=busy || count<2;
     el('start').textContent=phase==='finished'?'再来一局':'开始对局';
@@ -173,8 +279,7 @@
     el('draw').classList.toggle('empty-deck',room.stock===0);
     el('draw-title').textContent=inTurn && up ? '抽一张牌' : '公共牌堆';
     el('deck-count').textContent=room.stock+' 张';
-    el('fuse-marker').hidden=!inCrisis;
-    el('fuse-power').textContent=inCrisis ? '威力 '+crisis.pressure : '';
+    el('fuse-marker').hidden=!inDefuse;
     el('peek').hidden=!peek.length;
     el('peek-cards').textContent=peek.map((card)=>cards[card][1]).join(' → ');
     el('keep').disabled=el('swap').disabled=busy || performance.now()>=localDeadline;
@@ -183,11 +288,11 @@
     el('roster').replaceChildren(...players.flatMap((p,index)=>{
       if (p.left && !active) return [];
       const tile=document.createElement('div');
-      tile.className='member'+(p.left||p.life===0?' out':'')+(inTurn&&actor===index?' active':'')+(inCrisis&&crisis.holder===index?' fuse':'');
+      tile.className='member'+(p.left||p.life===0?' out':'')+(inTurn&&actor===index?' active':'')+(inDefuse&&actor===index?' fuse':'');
       const marker=document.createElement('span');
       marker.className='seat-icon';
       marker.setAttribute('aria-hidden','true');
-      marker.textContent=inCrisis&&crisis.holder===index?'✷':inTurn&&actor===index?'▶':'•';
+      marker.textContent=inDefuse&&actor===index?'✷':inTurn&&actor===index?'▶':'•';
       const details=document.createElement('div');
       const name=document.createElement('b');
       name.textContent=p.name+(index===you?' · 你':'')+(index===host?' · 房主':'');
@@ -206,12 +311,12 @@
   }
 
   function clock() {
-    if (!room || !['turn','crisis'].includes(room.phase)) {el('clock').textContent='';return;}
+    if (!room || !activePhase(room.phase)) {el('clock').textContent='';return;}
     const now=performance.now();
     const seconds=Math.max(0,Math.ceil((localDeadline-now)/1000));
-    el('clock').textContent=seconds+' 秒'+(room.phase==='turn'?(room.direction===1?' · 顺时针':' · 逆时针'):'');
+    el('clock').textContent=seconds+' 秒'+(room.phase==='turn'?(room.direction===1?' · 顺时针':' · 逆时针'):'')+(room.remaining>1?' · 还需 '+room.remaining+' 轮':'');
     if (seconds===0) {
-      el('draw').disabled=el('play').disabled=el('keep').disabled=el('swap').disabled=true;
+      for(const id of ['draw','play','keep','swap','nope','place','random-place','surrender','combo-mode','combo-play','exchange-confirm']) el(id).disabled=true;
       if (!busy && !reading && now>=retryAt) {
         retryAt=now+1800;
         void mutate('tick');
@@ -226,7 +331,7 @@
     try {
       const result=await request(action,{code:room?.code,version:room?.version,...values});
       if (action==='leave') {
-        room=null; selected=null; selectedIndex=-1; target='';
+        room=null; selected=null; selectedIndex=-1; target=''; resetCombo();
         save('room',null);
         el('link-fallback').hidden=true;
         history.replaceState(null,'',location.pathname);
@@ -279,12 +384,38 @@
     catch {const input=el('link-fallback');input.value=url.href;input.hidden=false;input.select();}
   });
   el('leave').addEventListener('click',()=>{
-    if (!['turn','crisis'].includes(room.phase) || confirm('确定离开这场对局？')) void mutate('leave');
+    if (!activePhase(room.phase) || confirm('确定离开这场对局？')) void mutate('leave');
   });
   el('start').addEventListener('click',()=>void mutate('start'));
   el('draw').addEventListener('click',()=>void mutate('draw'));
   el('keep').addEventListener('click',()=>void mutate('order',{choice:'keep'}));
   el('swap').addEventListener('click',()=>void mutate('order',{choice:'swap'}));
+  el('nope').addEventListener('click',()=>void mutate('play',{card:'nope'}));
+  el('placement').addEventListener('input',()=>{
+    placement=Number(el('placement').value);el('placement-value').textContent=placement;
+  });
+  el('place').addEventListener('click',()=>void mutate('place',{position:Number(el('placement').value)}));
+  el('random-place').addEventListener('click',()=>void mutate('place',{position:'random'}));
+  el('surrender').addEventListener('click',()=>{
+    if(confirm('放弃拆弹后，你将立即出局。确定放弃？')) void mutate('surrender');
+  });
+  el('combo-mode').addEventListener('click',()=>{
+    if(comboMode) resetCombo();
+    else comboMode=true;
+    renderHand();
+  });
+  el('combo-target').addEventListener('change',event=>{comboTarget=event.target.value;renderCombo();});
+  el('combo-choice').addEventListener('change',event=>{comboChoice=event.target.value;renderCombo();});
+  el('combo-play').addEventListener('click',()=>{
+    const values={slots:[...comboSlots],target:Number(comboTarget),choice:comboChoice};
+    void mutate('combo',values);
+  });
+  el('exchange-prev').addEventListener('click',()=>selectExchange(exchangeIndex-1));
+  el('exchange-next').addEventListener('click',()=>selectExchange(exchangeIndex+1));
+  el('exchange-slider').addEventListener('input',event=>selectExchange(Number(event.target.value)-1));
+  el('exchange-confirm').addEventListener('click',()=>{
+    void mutate('combo',{slots:[...comboSlots],choice:room.exchange[exchangeIndex]});
+  });
   el('target').addEventListener('change',(event)=>{target=event.target.value;renderDetail();});
   el('play').addEventListener('click',()=>{
     void mutate('play',{card:selected,target:el('target').hidden?null:Number(el('target').value)});
