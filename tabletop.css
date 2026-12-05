@@ -349,3 +349,37 @@ button:not(.primary):not(.card):not(.deck-button) { background: #202a25; }
 .exchange-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .exchange-actions input[type="range"] { flex: 1 1 90px; }
 .exchange-actions #exchange-confirm { margin-left: auto; }
+
+.reaction-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 9px 11px;
+  border: 1px solid #b47f80;
+  border-radius: 11px;
+  background: #37282b;
+}
+.reaction-actions strong { font-size: .9rem; }
+.reaction-actions small { margin-left: 8px; color: var(--muted); white-space: nowrap; }
+#back-to-lobby { margin-left: 6px; }
+.exchange-track {
+  gap: 0;
+  padding-inline: 0;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-inline: contain;
+}
+.exchange-track::before, .exchange-track::after { content: ""; flex: 0 0 max(0px, calc(50% - 41px)); }
+.exchange-card { margin: 0 4px; }
+@media (max-width: 540px) {
+  .reaction-actions {
+    position: sticky;
+    bottom: 6px;
+    z-index: 30;
+    margin: 6px 0;
+    box-shadow: 0 3px 12px #0009;
+  }
+  .reaction-actions strong { font-size: .81rem; }
+}

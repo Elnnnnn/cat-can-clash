@@ -115,17 +115,28 @@ function targetPlayer(state,index,target) {
   return state.players[target];
 }
 function queue(state,effect,now) {
-  state.pending={...effect,count:0};
+  state.pending={...effect,id:state.version+1,count:0,lastActor:state.actor,passes:[]};
   state.phase='nope';
   state.deadline=now+NOPE_MS;
+}
+function effectId(state) {
+  return state.pending.id??state.version-state.pending.count;
+}
+function finishPassedWindow(state,now) {
+  const {lastActor=state.actor,passes=[]}=state.pending;
+  if(state.players.every((player,index)=>!alive(player)||index===lastActor||passes.includes(index))) resolve(state,now);
 }
 function play(state,player,index,input,now) {
   const card=input.card;
   if(!player.hand.includes(card)) fail('你的手里没有这张牌');
   if(state.phase==='nope') {
     if(card!=='nope') fail('当前正在等待否决');
+    if(state.pending.passes?.includes(index)) fail('你已放行本次响应');
     player.hand.splice(player.hand.indexOf(card),1);
+    state.pending.id=effectId(state);
     state.pending.count++;
+    state.pending.lastActor=index;
+    state.pending.passes=[];
     state.deadline=now+NOPE_MS;
     note(state,player.name+' 打出否决。');
     return;
@@ -203,7 +214,11 @@ function resolve(state,now) {
 function activeAction(state,index,input,now) {
   const {action}=input;
   if(!['turn','nope','defuse'].includes(state.phase)) fail('当前没有进行中的对局');
-  if(input.version!==state.version) fail('对局已更新，请重试');
+  const reaction=action==='pass' || (action==='play' && input.card==='nope');
+  if(reaction && Number.isInteger(input.effectId)) {
+    if(state.phase!=='nope' || input.effectId!==effectId(state)) fail('这张牌已经结算');
+    if(action==='pass' && input.window!==state.pending.count) fail('有人打出了新否决，请查看最新牌效');
+  } else if(input.version!==state.version) fail('对局已更新，请重试');
   const timed=state.phase!=='turn';
   if(action==='tick') {
     if(!timed) fail('普通回合无需计时');
@@ -214,6 +229,15 @@ function activeAction(state,index,input,now) {
   }
   const player=state.players[index];
   if(!alive(player) || (timed && now>=state.deadline)) fail('当前无法操作');
+  if(action==='pass') {
+    if(state.phase!=='nope' || !Number.isInteger(input.effectId)) fail('当前没有可放行的效果');
+    const pending=state.pending;
+    pending.id=effectId(state);
+    pending.passes??=[];
+    if(!pending.passes.includes(index)) pending.passes.push(index);
+    finishPassedWindow(state,now);
+    return;
+  }
   if(action==='play') {play(state,player,index,input,now);return;}
   if(state.actor!==index) fail('请等待你的回合');
   if(state.phase==='defuse') {
@@ -257,9 +281,15 @@ export function change(state,guest,input,now) {
       if(state.host<0) return {deleted:true};
       if(['turn','nope','defuse'].includes(state.phase) &&
         (state.actor===index || state.players.filter(alive).length<=1)) advance(state,false);
+      else if(state.phase==='nope') finishPassedWindow(state,now);
     } else if(action==='start') {
       if(state.host!==index || !['lobby','finished'].includes(state.phase)) fail('只有房主可以开局');
       start(state);
+    } else if(action==='lobby') {
+      if(state.host!==index || state.phase!=='finished') fail('只有房主可以在结算后返回大厅');
+      for(const player of state.players) {player.hand=[];player.life=1;}
+      Object.assign(state,{phase:'lobby',winner:null,actor:null,deadline:null,pending:null,looking:false,deck:[],remaining:1,attacked:false,target:null});
+      note(state,'房主回到大厅，朋友可以继续加入。');
     } else activeAction(state,index,input,now);
   }
   state.version++;
@@ -271,9 +301,13 @@ export function view(state,index,now) {
   const own=state.actor===index && state.phase==='turn' && alive(actor);
   const ordinary=new Set(actor.hand.filter(card=>CATS.includes(card)));
   const wild=actor.hand.includes('wild');
+  const pendingTarget=pending?.card==='attack'?nextLive(state,state.actor):pending?.target;
   return {...shared,deadline:state.phase==='turn'?null:state.deadline,you:index,hand:actor.hand,stock:deck?.length??0,serverTime:now,
     peek:own && looking?deck.slice(0,2):[],
     exchange:own && !looking && ordinary.size+(wild?1:0)>=5?choices(deck):[],
-    pending:pending?{name:pending.card==='combo'?pending.size+' 张猫猫卡组合':names[pending.card],canceled:pending.count%2===1}:null,
+    pending:pending?{id:effectId(state),window:pending.count,name:pending.card==='combo'?pending.size+' 张猫猫卡组合':names[pending.card],
+      canceled:pending.count%2===1,target:alive(players[pendingTarget])?pendingTarget:null,
+      rounds:pending.card==='attack'?2+(state.attacked?state.remaining:0):null,
+      passed:pending.passes?.includes(index)??false,canPass:index!==(pending.lastActor??state.actor)}:null,
     players:players.map(p=>({name:p.name,life:p.life,left:p.left,cards:p.hand.length}))};
 }

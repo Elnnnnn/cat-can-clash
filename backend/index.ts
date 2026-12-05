@@ -53,7 +53,7 @@ Deno.serve(async (request) => {
   if (request.method!=='POST') return reply({error:'请求方式无效'},405);
   try {
     const input=await readInput(request);
-    if (!input || !['create','join','get','start','leave','play','tick','order','draw','combo','place','surrender'].includes(input.action)
+    if (!input || !['create','join','get','start','lobby','leave','play','pass','tick','order','draw','combo','place','surrender'].includes(input.action)
         || typeof input.token!=='string' || !/^[0-9a-f]{64}$/.test(input.token)) throw new GameError('请求无效');
     if (input.action==='create' || input.action==='join') {
       if (typeof input.name!=='string') throw new GameError('请输入昵称');
@@ -77,13 +77,19 @@ Deno.serve(async (request) => {
       if (!state) throw new GameError('找不到房间或房间已过期');
       const before=state.version;
       const result=change(state,guest,input,Date.now());
-      if (result.unchanged) return reply(view(state,result.index,Date.now()));
+      if (result.unchanged) {
+        if(input.action==='get' && input.knownVersion===state.version) {
+          return reply({unchanged:true,version:state.version,serverTime:Date.now()});
+        }
+        return reply(view(state,result.index,Date.now()));
+      }
       if (result.deleted) {
         if (await database('delete',input.code,null,before)) return reply({left:true});
       } else if (await database('write',input.code,state,before)) {
         return reply(result.left?{left:true}:view(state,result.index,Date.now()));
       }
-      if (['draw','play','tick','order','combo','place','surrender'].includes(input.action)) throw new GameError('对局已更新，请重试');
+      const scopedReaction=Number.isInteger(input.effectId) && (input.action==='pass'||(input.action==='play'&&input.card==='nope'));
+      if (!scopedReaction && ['draw','play','pass','tick','order','combo','place','surrender'].includes(input.action)) throw new GameError('对局已更新，请重试');
     }
     throw new GameError('房间操作较忙，请重试');
   } catch (error) {

@@ -52,11 +52,13 @@
   let comboChoice='';
   let exchangeIndex=0;
   let exchangeSignature='';
+  let exchangeFrame=0;
   let placement=1;
   let localDeadline=0;
   const deadlineReached=()=>localDeadline>0 && performance.now()>=localDeadline;
   let retryAt=0;
   let failures=0;
+  let syncTimer;
 
   function message(text,error=false) {
     el('message').textContent=text;
@@ -94,7 +96,7 @@
 
   function canPlay(card) {
     if(!room || !card || busy || deadlineReached() || room.players[room.you].life<=0) return false;
-    if(room.phase==='nope') return card==='nope';
+    if(room.phase==='nope') return card==='nope' && !room.pending.passed;
     if(room.phase!=='turn' || room.actor!==room.you || room.peek.length || !tactics.includes(card)) return false;
     if(['order','bury'].includes(card) && room.stock<2) return false;
     if(card==='bottom' && !room.stock) return false;
@@ -215,14 +217,37 @@
     el('exchange-prev').disabled=busy || exchangeIndex===0;
     el('exchange-next').disabled=busy || exchangeIndex>=items.length-1;
     el('exchange-confirm').disabled=busy || !items.length || deadlineReached();
+    el('exchange-confirm').textContent=items.length?'兑换 '+cards[items[exchangeIndex]][1]:'确认兑换';
     const chosen=track.children[exchangeIndex];
-    if(scroll && chosen) track.scrollTo({left:chosen.offsetLeft-track.offsetLeft-(track.clientWidth-chosen.offsetWidth)/2,behavior:'auto'});
+    if(scroll && chosen) {
+      const current=chosen.getBoundingClientRect();
+      const rail=track.getBoundingClientRect();
+      track.scrollTo({left:track.scrollLeft+current.left+current.width/2-rail.left-rail.width/2,behavior:'auto'});
+    }
+  }
+  function syncExchangeScroll() {
+    if(!comboMode || el('exchange').hidden || exchangeFrame) return;
+    exchangeFrame=requestAnimationFrame(()=>{
+      exchangeFrame=0;
+      const track=el('exchange-track');
+      const rail=track.getBoundingClientRect();
+      if(!rail.width || !track.children.length) return;
+      const center=rail.left+rail.width/2;
+      let closest=exchangeIndex,distance=Infinity;
+      for(const [index,item] of [...track.children].entries()) {
+        const rect=item.getBoundingClientRect();
+        const gap=Math.abs(rect.left+rect.width/2-center);
+        if(gap<distance) {distance=gap;closest=index;}
+      }
+      if(closest!==exchangeIndex) selectExchange(closest,false);
+    });
   }
   function renderExchange() {
     const items=room.exchange;
     const track=el('exchange-track');
     const signature=items.join(',');
-    if(signature!==exchangeSignature || !track.children.length) {
+    const changed=signature!==exchangeSignature || !track.children.length;
+    if(changed) {
       exchangeSignature=signature;
       track.replaceChildren(...items.map((card,index)=>{
         const [symbol,name]=cards[card];
@@ -238,7 +263,7 @@
     }
     el('exchange-slider').max=Math.max(1,items.length);
     el('exchange-slider').disabled=busy || items.length<2;
-    selectExchange(exchangeIndex,false);
+    selectExchange(exchangeIndex,changed);
   }
 
   function render() {
@@ -253,19 +278,26 @@
     const active=activePhase(phase);
     const up=actor===you;
     const count=players.filter((p)=>!p.left).length;
+    const reacting=inNope && !players[you].left && players[you].life>0;
+    const effect=inNope?players[actor].name+' · '+pending.name+(pending.target==null?'':' → '+players[pending.target].name)+(pending.rounds?' · '+pending.rounds+' 回合':''):'';
     el('code').textContent=display(room.code);
     el('count').textContent=count+' / 15 人';
     el('phase').textContent=inDefuse?'抽到爆炸猫':inNope?'出牌待结算':inTurn?(up?'轮到你':players[actor].name+' 的回合'):phase==='lobby'?'等待玩家':'对局结束';
     el('status').textContent=inDefuse
       ? (up?'请选择放回的位置，或点击随机放回。':players[actor].name+' 正在处理爆炸猫。')
-      : inNope ? (pending.name+(pending.canceled?' 已被否决，可再出否决反制。':' 等待其他玩家响应。'))
+      : inNope ? effect+(pending.canceled?'（已被否决，可反制）':'（等待响应）')
       : inTurn ? (up?'可以继续出牌，也可以直接摸牌。':'等待 '+players[actor].name+' 出牌或摸牌。')
       : phase==='finished' ? (winner===null?'本局结束。':winner===you?'你是最后的幸存者！':players[winner].name+' 获胜！')
       : count<2?'复制邀请链接。至少两人加入后即可开局。':'玩家已到齐，房主可以开局。';
     el('table').classList.toggle('danger',inDefuse);
     el('table').classList.toggle('in-play',active);
-    el('nope').hidden=!inNope || !room.hand.includes('nope') || players[you].life<=0;
+    el('reaction-actions').hidden=!reacting;
+    el('reaction-title').textContent=effect+(inNope && pending.canceled?' · 已被否决':'');
+    el('nope').hidden=!reacting || !room.hand.includes('nope');
     el('nope').disabled=!canPlay('nope');
+    el('pass').hidden=!reacting || !pending.canPass;
+    el('pass').disabled=busy || !reacting || pending.passed || deadlineReached();
+    el('pass').textContent=inNope && pending.passed?'已放行':'不响应';
     el('defuse-panel').hidden=!inDefuse || !up;
     el('placement').max=room.stock+1;
     el('placement').value=Math.min(placement,room.stock+1);
@@ -274,6 +306,8 @@
     el('start').hidden=active || host!==you;
     el('start').disabled=busy || count<2;
     el('start').textContent=phase==='finished'?'再来一局':'开始对局';
+    el('back-to-lobby').hidden=phase!=='finished' || host!==you;
+    el('back-to-lobby').disabled=busy;
     el('leave').disabled=busy;
     el('draw-zone').hidden=!active;
     el('draw').disabled=busy || !inTurn || !up || Boolean(peek.length) || deadlineReached();
@@ -321,8 +355,9 @@
     const now=performance.now();
     const seconds=Math.max(0,Math.ceil((localDeadline-now)/1000));
     el('clock').textContent=seconds+' 秒'+remaining;
+    if(room.phase==='nope') el('reaction-clock').textContent=seconds+' 秒可响应';
     if (seconds===0) {
-      for(const id of ['draw','play','keep','swap','nope','place','random-place','surrender','combo-mode','combo-play','exchange-confirm']) el(id).disabled=true;
+      for(const id of ['draw','play','keep','swap','nope','pass','place','random-place','surrender','combo-mode','combo-play','exchange-confirm']) el(id).disabled=true;
       if (!busy && !reading && now>=retryAt) {
         retryAt=now+1800;
         void mutate('tick');
@@ -335,7 +370,10 @@
     busy=true;
     render();
     try {
-      const result=await request(action,{code:room?.code,version:room?.version,...values});
+      const pending=room?.pending;
+      const reacting=action==='pass' || (action==='play' && values.card==='nope');
+      const scope=reacting && pending?{effectId:pending.id,window:pending.window}:{};
+      const result=await request(action,{code:room?.code,version:room?.version,...scope,...values});
       if (action==='leave') {
         room=null; selected=null; selectedIndex=-1; target=''; resetCombo();
         save('room',null);
@@ -351,17 +389,26 @@
     } finally {
       busy=false;
       render();
+      scheduleSync(0);
     }
+  }
+
+  function scheduleSync(delay) {
+    clearTimeout(syncTimer);
+    if(!room) return;
+    const interval=document.hidden?3500:room.phase==='nope'||room.phase==='defuse'?400:room.phase==='turn'?850:1600;
+    syncTimer=setTimeout(()=>void poll(room?.code),delay??interval);
   }
 
   async function poll(code,restore=false) {
     if (!code || busy || reading) return;
     reading=true;
     try {
-      const state=await request('get',{code});
+      const state=await request('get',{code,knownVersion:room?.code===code?room.version:undefined});
       if (!busy && (room?.code===code || (restore&&!room))) {
         if (failures>=2) message('');
-        receive(state);
+        if(state.unchanged) failures=0;
+        else receive(state);
       }
     } catch (error) {
       if (!busy && (room?.code===code || (restore&&!room))) {
@@ -371,7 +418,7 @@
           room=null;render();
         } else if (++failures>=2) message('正在重新连接房间…',true);
       }
-    } finally {reading=false;}
+    } finally {reading=false;scheduleSync();}
   }
 
   el('room-form').addEventListener('submit',(event)=>{
@@ -393,10 +440,12 @@
     if (!activePhase(room.phase) || confirm('确定离开这场对局？')) void mutate('leave');
   });
   el('start').addEventListener('click',()=>void mutate('start'));
+  el('back-to-lobby').addEventListener('click',()=>void mutate('lobby'));
   el('draw').addEventListener('click',()=>void mutate('draw'));
   el('keep').addEventListener('click',()=>void mutate('order',{choice:'keep'}));
   el('swap').addEventListener('click',()=>void mutate('order',{choice:'swap'}));
   el('nope').addEventListener('click',()=>void mutate('play',{card:'nope'}));
+  el('pass').addEventListener('click',()=>void mutate('pass'));
   el('placement').addEventListener('input',()=>{
     placement=Number(el('placement').value);el('placement-value').textContent=placement;
   });
@@ -419,6 +468,7 @@
   el('exchange-prev').addEventListener('click',()=>selectExchange(exchangeIndex-1));
   el('exchange-next').addEventListener('click',()=>selectExchange(exchangeIndex+1));
   el('exchange-slider').addEventListener('input',event=>selectExchange(Number(event.target.value)-1));
+  el('exchange-track').addEventListener('scroll',syncExchangeScroll,{passive:true});
   el('exchange-confirm').addEventListener('click',()=>{
     void mutate('combo',{slots:[...comboSlots],choice:room.exchange[exchangeIndex]});
   });
@@ -442,6 +492,7 @@
   if (valid(invite)) el('invite').value=display(invite);
   const restore=valid(invite)?invite:read('room');
   if (valid(restore)) void poll(restore,true);
-  setInterval(()=>{if(room) void poll(room.code);},1600);
+  document.addEventListener('visibilitychange',()=>scheduleSync(0));
+  window.addEventListener('focus',()=>scheduleSync(0));
   setInterval(clock,250);
 })();

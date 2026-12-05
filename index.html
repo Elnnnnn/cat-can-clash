@@ -15,8 +15,8 @@ header{display:flex;justify-content:space-between;align-items:center;border-bott
 dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink)}dialog::backdrop{background:#0d0818ca}.guide-top{position:sticky;top:0;background:var(--panel);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 14px;z-index:1}.guide-top h2{margin:0;font-size:1.1rem}.guide-body{padding:10px 14px 15px}.guide-body p{margin:3px 0 12px}.guide-body a{color:var(--gold);text-underline-offset:3px}.guide-body details{padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}.guide-body details summary{cursor:pointer;font-weight:800}.guide-body details p{margin:6px 0 0;color:var(--muted)}
 @media(max-width:540px){.hero{padding:15px 0}.hero p{font-size:.85rem}.panel{padding:11px 12px}.table{padding:11px}.table-top small{font-size:.71rem}.room-line button{padding:6px 8px}.table .draw{min-height:42px}}
 </style>
-<link rel="stylesheet" href="./tabletop.css?v=deck-1">
-<script src="./multiplayer.js?v=deck-3" defer></script>
+<link rel="stylesheet" href="./tabletop.css?v=deck-2">
+<script src="./multiplayer.js?v=deck-4" defer></script>
 </head>
 <body><div class="shell">
   <header><span class="brand"><i aria-hidden="true">✦</i>好友卡牌对战</span><button id="help" type="button" aria-haspopup="dialog">查牌规则</button></header>
@@ -41,7 +41,7 @@ dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding
             <div class="table-top"><strong id="phase"></strong><small id="clock"></small></div>
             <p id="status"></p>
             <button id="start" class="primary" hidden>开始对局</button>
-            <button id="nope" class="turn-nope" hidden>打出否决</button>
+            <button id="back-to-lobby" hidden>返回大厅</button>
             <div id="peek" class="peek" hidden><small>只有你能看到。左边是牌堆顶。</small><strong id="peek-cards"></strong><div class="actions"><button id="keep">保留顺序</button><button id="swap">交换顺序</button></div></div>
           </div>
           <div id="draw-zone" class="draw-zone" hidden>
@@ -77,6 +77,10 @@ dialog{width:min(550px,calc(100% - 24px));max-height:calc(100dvh - 30px);padding
           </div>
         </section>
       </section>
+      <div id="reaction-actions" class="reaction-actions" hidden>
+        <div><strong id="reaction-title"></strong><small id="reaction-clock"></small></div>
+        <div class="actions"><button id="nope" class="primary" hidden>打出否决</button><button id="pass" hidden>不响应</button></div>
+      </div>
       <section class="panel log-panel" aria-label="对局记录"><h2>对局记录</h2><ol id="records" class="records"></ol></section>
     </section>
     <p id="message" class="message" role="status"></p>
