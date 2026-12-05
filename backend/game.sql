@@ -20,6 +20,10 @@ begin
     select r.state into result from exploding_kitten.deck_rooms r
       where r.code=room_code and r.expires_at>clock_timestamp();
     return result;
+  elsif operation = 'version' then
+    select to_jsonb(r.version) into result from exploding_kitten.deck_rooms r
+      where r.code=room_code and r.expires_at>clock_timestamp();
+    return result;
   elsif operation = 'create' then
     perform pg_advisory_xact_lock(416712516);
     delete from exploding_kitten.deck_rooms where expires_at<=clock_timestamp();
@@ -37,7 +41,9 @@ begin
       set version=expected_version+1, state=room_state, expires_at=clock_timestamp()+interval '8 hours'
       where r.code=room_code and r.version=expected_version and r.expires_at>clock_timestamp();
     if found then return room_state; end if;
-    return null;
+    select jsonb_build_object('conflict', r.state) into result from exploding_kitten.deck_rooms r
+      where r.code=room_code and r.expires_at>clock_timestamp();
+    return result;
   elsif operation = 'delete' then
     delete from exploding_kitten.deck_rooms r where r.code=room_code and r.version=expected_version;
     return to_jsonb(found);

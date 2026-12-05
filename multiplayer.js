@@ -1,6 +1,9 @@
 (() => {
   'use strict';
-  const endpoint='https://yytyntrgqkddfsliooke.supabase.co/functions/v1/fuse-cat-deck-room';
+  // Set to the Supabase project's database region (e.g. 'ap-southeast-1') so the edge function runs next to Postgres.
+  const FUNCTION_REGION='';
+  const endpoint='https://yytyntrgqkddfsliooke.supabase.co/functions/v1/fuse-cat-deck-room'
+    +(FUNCTION_REGION?'?forceFunctionRegion='+FUNCTION_REGION:'');
   const el=(id)=>document.getElementById(id);
   const tactics=['order','bottom','reverse','choose','bury','trade','skip','attack'];
   const cats=['lamp','scarf','box','bell','umbrella','wild'];
@@ -66,9 +69,9 @@
     el('message').dataset.error=String(error);
   }
 
-  async function request(action,values={}) {
+  async function request(action,values={},timeout=10000) {
     const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action,token,...values}),signal:AbortSignal.timeout(10000)});
+      body:JSON.stringify({action,token,...values}),signal:AbortSignal.timeout(timeout)});
     const data=await response.json();
     if (data?.error) throw new Error(data.error);
     if (!response.ok || !data) throw new Error('房间服务暂时不可用');
@@ -380,7 +383,8 @@
     if(room.phase==='defuse') el('defuse-clock').textContent=seconds+' 秒后随机放回';
     if (seconds===0) {
       for(const id of ['draw','play','keep','swap','nope','pass','place','random-place','surrender','place-top','place-bottom','placement-number','combo-mode','combo-play','exchange-confirm']) el(id).disabled=true;
-      if (!busy && !reading && now>=retryAt) {
+      const owner=room.actor===room.you;
+      if (!busy && now>=retryAt && (owner || now>=localDeadline+1500)) {
         retryAt=now+1800;
         void mutate('tick');
       }
@@ -390,6 +394,7 @@
   async function mutate(action,values={}) {
     if (busy) return;
     busy=true;
+    let ok=false;
     render();
     try {
       const pending=room?.pending;
@@ -406,19 +411,23 @@
         if (values.name) save('name',values.name);
       }
       message('');
+      ok=true;
     } catch (error) {
       if (action!=='tick' || !/倒计时尚未结束|对局已更新|没有进行/.test(error.message)) message(error.message,true);
     } finally {
       busy=false;
       render();
-      scheduleSync(0);
+      scheduleSync(ok?undefined:0);
     }
   }
 
+  // With long-polling the server holds 'get' until something changes, so the next poll can start right away.
+  // If the server answers 'unchanged' quickly (older backend without long-poll), fall back to timed polling.
+  let longPoll=true;
   function scheduleSync(delay) {
     clearTimeout(syncTimer);
     if(!room) return;
-    const interval=document.hidden?3500:room.phase==='nope'||room.phase==='defuse'?400:room.phase==='turn'?850:1600;
+    const interval=document.hidden?3500:longPoll?60:room.phase==='nope'?400:activePhase(room.phase)?850:1600;
     syncTimer=setTimeout(()=>void poll(room?.code),delay??interval);
   }
 
@@ -426,7 +435,11 @@
     if (!code || busy || reading) return;
     reading=true;
     try {
-      const state=await request('get',{code,knownVersion:room?.code===code?room.version:undefined});
+      const known=room?.code===code?room.version:undefined;
+      const wait=!document.hidden && known!==undefined;
+      const started=performance.now();
+      const state=await request('get',{code,knownVersion:known,wait},wait?12000:10000);
+      if (wait && state.unchanged) longPoll=performance.now()-started>3000;
       if (!busy && (room?.code===code || (restore&&!room))) {
         if (failures>=2) message('');
         if(state.unchanged) failures=0;
@@ -439,8 +452,8 @@
           if (room) message(error.message,true);
           room=null;render();
         } else if (++failures>=2) message('正在重新连接房间…',true);
-      }
-    } finally {reading=false;scheduleSync();}
+      } else failures++;
+    } finally {reading=false;scheduleSync(failures?Math.min(5000,800*failures):undefined);}
   }
 
   el('room-form').addEventListener('submit',(event)=>{
