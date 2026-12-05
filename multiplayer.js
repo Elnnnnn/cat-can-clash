@@ -54,6 +54,7 @@
   let exchangeSignature='';
   let placement=1;
   let localDeadline=0;
+  const deadlineReached=()=>localDeadline>0 && performance.now()>=localDeadline;
   let retryAt=0;
   let failures=0;
 
@@ -92,7 +93,7 @@
   }
 
   function canPlay(card) {
-    if(!room || !card || busy || performance.now()>=localDeadline || room.players[room.you].life<=0) return false;
+    if(!room || !card || busy || deadlineReached() || room.players[room.you].life<=0) return false;
     if(room.phase==='nope') return card==='nope';
     if(room.phase!=='turn' || room.actor!==room.you || room.peek.length || !tactics.includes(card)) return false;
     if(['order','bury'].includes(card) && room.stock<2) return false;
@@ -119,7 +120,7 @@
     const focusedIndex=hand.contains(document.activeElement)?document.activeElement.dataset.index:undefined;
     if(!canCombo()) resetCombo();
     el('combo-mode').hidden=!canCombo();
-    el('combo-mode').disabled=busy || performance.now()>=localDeadline;
+    el('combo-mode').disabled=busy || deadlineReached();
     el('combo-mode').setAttribute('aria-pressed',String(comboMode));
     hand.style.setProperty('--hand-count',room.hand.length);
     hand.replaceChildren(...room.hand.map((card,index)=>{
@@ -213,7 +214,7 @@
     el('exchange-slider').value=exchangeIndex+1;
     el('exchange-prev').disabled=busy || exchangeIndex===0;
     el('exchange-next').disabled=busy || exchangeIndex>=items.length-1;
-    el('exchange-confirm').disabled=busy || !items.length || performance.now()>=localDeadline;
+    el('exchange-confirm').disabled=busy || !items.length || deadlineReached();
     const chosen=track.children[exchangeIndex];
     if(scroll && chosen) track.scrollTo({left:chosen.offsetLeft-track.offsetLeft-(track.clientWidth-chosen.offsetWidth)/2,behavior:'auto'});
   }
@@ -269,20 +270,20 @@
     el('placement').max=room.stock+1;
     el('placement').value=Math.min(placement,room.stock+1);
     el('placement-value').textContent=el('placement').value;
-    for(const id of ['place','random-place','surrender','placement']) el(id).disabled=busy || performance.now()>=localDeadline;
+    for(const id of ['place','random-place','surrender','placement']) el(id).disabled=busy || deadlineReached();
     el('start').hidden=active || host!==you;
     el('start').disabled=busy || count<2;
     el('start').textContent=phase==='finished'?'再来一局':'开始对局';
     el('leave').disabled=busy;
     el('draw-zone').hidden=!active;
-    el('draw').disabled=busy || !inTurn || !up || Boolean(peek.length) || performance.now()>=localDeadline;
+    el('draw').disabled=busy || !inTurn || !up || Boolean(peek.length) || deadlineReached();
     el('draw').classList.toggle('empty-deck',room.stock===0);
     el('draw-title').textContent=inTurn && up ? '抽一张牌' : '公共牌堆';
     el('deck-count').textContent=room.stock+' 张';
     el('fuse-marker').hidden=!inDefuse;
     el('peek').hidden=!peek.length;
     el('peek-cards').textContent=peek.map((card)=>cards[card][1]).join(' → ');
-    el('keep').disabled=el('swap').disabled=busy || performance.now()>=localDeadline;
+    el('keep').disabled=el('swap').disabled=busy || deadlineReached();
     el('hand-panel').hidden=!active;
     if (active) renderHand();
     el('roster').replaceChildren(...players.flatMap((p,index)=>{
@@ -312,9 +313,14 @@
 
   function clock() {
     if (!room || !activePhase(room.phase)) {el('clock').textContent='';return;}
+    const remaining=room.remaining>1?' · 还需 '+room.remaining+' 轮':'';
+    if(room.phase==='turn') {
+      el('clock').textContent=(room.direction===1?'顺时针':'逆时针')+remaining;
+      return;
+    }
     const now=performance.now();
     const seconds=Math.max(0,Math.ceil((localDeadline-now)/1000));
-    el('clock').textContent=seconds+' 秒'+(room.phase==='turn'?(room.direction===1?' · 顺时针':' · 逆时针'):'')+(room.remaining>1?' · 还需 '+room.remaining+' 轮':'');
+    el('clock').textContent=seconds+' 秒'+remaining;
     if (seconds===0) {
       for(const id of ['draw','play','keep','swap','nope','place','random-place','surrender','combo-mode','combo-play','exchange-confirm']) el(id).disabled=true;
       if (!busy && !reading && now>=retryAt) {

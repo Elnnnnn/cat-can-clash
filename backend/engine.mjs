@@ -4,7 +4,7 @@ const FUNCTIONS=[...TACTICS,'nope'];
 const CARDS=[...FUNCTIONS,'defuse',...CATS,'wild'];
 const names={order:'调序',bottom:'绕底',reverse:'折返',choose:'点名',bury:'沉底',trade:'交换',skip:'跳过',
   attack:'攻击',nope:'否决',defuse:'拆弹',lamp:'夜灯猫',scarf:'围巾猫',box:'纸箱猫',bell:'铃铛猫',umbrella:'伞猫',wild:'万能猫'};
-const TURN_MS=30000, NOPE_MS=6500, PLACEMENT_MS=20000;
+const NOPE_MS=6500, PLACEMENT_MS=20000;
 export class GameError extends Error {}
 const fail=(message)=>{throw new GameError(message);};
 const pick=(items)=>items[Math.floor(Math.random()*items.length)];
@@ -34,10 +34,10 @@ function nextLive(state,current) {
   }
   return null;
 }
-function beginTurn(state,actor,now,remaining=1,attacked=false,target=null) {
-  Object.assign(state,{phase:'turn',actor,deadline:now+TURN_MS,remaining,attacked,target,looking:false,pending:null});
+function beginTurn(state,actor,remaining=1,attacked=false,target=null) {
+  Object.assign(state,{phase:'turn',actor,deadline:null,remaining,attacked,target,looking:false,pending:null});
 }
-function advance(state,now,allowSame=true) {
+function advance(state,allowSame=true) {
   const survivors=state.players.flatMap((player,index)=>alive(player)?[index]:[]);
   if(survivors.length<=1) {
     const winner=survivors[0]??null;
@@ -46,13 +46,13 @@ function advance(state,now,allowSame=true) {
     return;
   }
   if(allowSame && alive(state.players[state.actor]) && state.remaining>1) {
-    beginTurn(state,state.actor,now,state.remaining-1,state.attacked,state.target);
+    beginTurn(state,state.actor,state.remaining-1,state.attacked,state.target);
     return;
   }
   const next=alive(state.players[state.target]) && state.target!==state.actor?state.target:nextLive(state,state.actor);
-  beginTurn(state,next,now);
+  beginTurn(state,next);
 }
-function start(state,now) {
+function start(state) {
   const seats=state.players.flatMap((p,i)=>present(p)?[i]:[]);
   if(seats.length<2) fail('至少需要两名玩家');
   const functions=shuffle(Array.from({length:Math.ceil(seats.length*9/FUNCTIONS.length)*FUNCTIONS.length},(_,i)=>FUNCTIONS[i%FUNCTIONS.length]));
@@ -66,40 +66,40 @@ function start(state,now) {
   const deck=shuffle([...functions,...catDeck,...Array(Math.ceil(seats.length/3)).fill('wild'),
     'defuse','defuse',...Array(seats.length-1).fill('spark')]);
   Object.assign(state,{deck,direction:1,winner:null,history:[]});
-  beginTurn(state,pick(seats),now);
+  beginTurn(state,pick(seats));
   note(state,'对局开始，每人 1 条命、1 张拆弹和 5 张功能牌。');
 }
-function lose(state,now) {
+function lose(state) {
   const player=state.players[state.actor];
   player.life=0;
   player.hand=[];
   note(state,player.name+' 被爆炸猫淘汰了。');
-  advance(state,now,false);
+  advance(state,false);
 }
 function draw(state,now,bottom=false) {
   const player=state.players[state.actor];
   const card=bottom?state.deck.pop():state.deck.shift();
   if(!card) {
     note(state,'牌堆已空。');
-    advance(state,now);
+    advance(state);
   } else if(card==='spark') {
     note(state,player.name+' 摸到了爆炸猫。');
-    if(!player.hand.includes('defuse')) { lose(state,now); return; }
+    if(!player.hand.includes('defuse')) { lose(state); return; }
     Object.assign(state,{phase:'defuse',looking:false,deadline:now+PLACEMENT_MS});
   } else {
     player.hand.push(card);
     note(state,player.name+(bottom?' 从牌堆底摸了一张牌。':' 摸了一张牌。'));
-    advance(state,now);
+    advance(state);
   }
 }
-function place(state,position,now) {
+function place(state,position) {
   const hand=state.players[state.actor].hand;
   if(!hand.includes('defuse')) fail('你的手里没有拆弹牌');
   if(!Number.isInteger(position) || position<1 || position>state.deck.length+1) fail('请选择有效的放回位置');
   hand.splice(hand.indexOf('defuse'),1);
   state.deck.splice(position-1,0,'spark');
   note(state,state.players[state.actor].name+' 拆除了爆炸猫并把它秘密放回牌堆。');
-  advance(state,now);
+  advance(state);
 }
 function legalCats(cards) {
   if(![2,3,5].includes(cards.length) || cards.some(card=>!CATS.includes(card) && card!=='wild')) return false;
@@ -115,7 +115,7 @@ function targetPlayer(state,index,target) {
   return state.players[target];
 }
 function queue(state,effect,now) {
-  state.pending={...effect,count:0,turnDeadline:state.deadline};
+  state.pending={...effect,count:0};
   state.phase='nope';
   state.deadline=now+NOPE_MS;
 }
@@ -178,14 +178,14 @@ function resolve(state,now) {
   const effect=state.pending;
   const {card,count,target}=effect;
   const owner=state.players[state.actor];
-  Object.assign(state,{phase:'turn',pending:null,deadline:Math.max(effect.turnDeadline,now+5000)});
+  Object.assign(state,{phase:'turn',pending:null,deadline:null});
   if(count%2) {note(state,'该效果被否决。');return;}
-  if(card==='skip') {advance(state,now);return;}
+  if(card==='skip') {advance(state);return;}
   if(card==='attack') {
     const next=nextLive(state,state.actor);
     const turns=2+(state.attacked?state.remaining:0);
     note(state,state.players[next].name+' 要连续行动 '+turns+' 回合。');
-    beginTurn(state,next,now,turns,true);
+    beginTurn(state,next,turns,true);
     return;
   }
   if(card==='bottom') {draw(state,now,true);return;}
@@ -200,30 +200,25 @@ function resolve(state,now) {
   }
   if(card==='combo') resolveCombo(state,effect);
 }
-function tick(state,now) {
-  if(state.phase==='nope') resolve(state,now);
-  else if(state.phase==='defuse') place(state,Math.floor(Math.random()*(state.deck.length+1))+1,now);
-  else {
-    note(state,state.players[state.actor].name+' 超时，自动摸牌。');
-    draw(state,now);
-  }
-}
 function activeAction(state,index,input,now) {
   const {action}=input;
   if(!['turn','nope','defuse'].includes(state.phase)) fail('当前没有进行中的对局');
   if(input.version!==state.version) fail('对局已更新，请重试');
+  const timed=state.phase!=='turn';
   if(action==='tick') {
+    if(!timed) fail('普通回合无需计时');
     if(now<state.deadline) fail('倒计时尚未结束');
-    tick(state,now);
+    if(state.phase==='nope') resolve(state,now);
+    else place(state,Math.floor(Math.random()*(state.deck.length+1))+1);
     return;
   }
   const player=state.players[index];
-  if(!alive(player) || now>=state.deadline) fail('当前无法操作');
+  if(!alive(player) || (timed && now>=state.deadline)) fail('当前无法操作');
   if(action==='play') {play(state,player,index,input,now);return;}
   if(state.actor!==index) fail('请等待你的回合');
   if(state.phase==='defuse') {
-    if(action==='place') place(state,input.position==='random'?Math.floor(Math.random()*(state.deck.length+1))+1:input.position,now);
-    else if(action==='surrender') lose(state,now);
+    if(action==='place') place(state,input.position==='random'?Math.floor(Math.random()*(state.deck.length+1))+1:input.position);
+    else if(action==='surrender') lose(state);
     else fail('请先处理爆炸猫');
     return;
   }
@@ -261,10 +256,10 @@ export function change(state,guest,input,now) {
       if(state.host===index) state.host=state.players.findIndex(present);
       if(state.host<0) return {deleted:true};
       if(['turn','nope','defuse'].includes(state.phase) &&
-        (state.actor===index || state.players.filter(alive).length<=1)) advance(state,now,false);
+        (state.actor===index || state.players.filter(alive).length<=1)) advance(state,false);
     } else if(action==='start') {
       if(state.host!==index || !['lobby','finished'].includes(state.phase)) fail('只有房主可以开局');
-      start(state,now);
+      start(state);
     } else activeAction(state,index,input,now);
   }
   state.version++;
@@ -276,7 +271,7 @@ export function view(state,index,now) {
   const own=state.actor===index && state.phase==='turn' && alive(actor);
   const ordinary=new Set(actor.hand.filter(card=>CATS.includes(card)));
   const wild=actor.hand.includes('wild');
-  return {...shared,you:index,hand:actor.hand,stock:deck?.length??0,serverTime:now,
+  return {...shared,deadline:state.phase==='turn'?null:state.deadline,you:index,hand:actor.hand,stock:deck?.length??0,serverTime:now,
     peek:own && looking?deck.slice(0,2):[],
     exchange:own && !looking && ordinary.size+(wild?1:0)>=5?choices(deck):[],
     pending:pending?{name:pending.card==='combo'?pending.size+' 张猫猫卡组合':names[pending.card],canceled:pending.count%2===1}:null,
