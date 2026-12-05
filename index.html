@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#241c39">
+<title>罐头危机 · Cat Can Clash</title>
+<style>
+:root{color-scheme:dark;--ink:#1b142a;--table:#2c2245;--line:#58496e;--cream:#fff1d3;--muted:#d4c4e3;--gold:#ffc96e;--mint:#aaf0be;--pink:#ff91ad}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;color:var(--cream);background:radial-gradient(ellipse at 50% 0,#44305f 0%,var(--ink) 68%);min-height:100svh}button{font:inherit;cursor:pointer}button:focus-visible,summary:focus-visible{outline:3px solid #fff3a2;outline-offset:4px}button:disabled{cursor:default}.shell{width:min(940px,100% - 36px);margin:auto}.nav{height:69px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);gap:12px}.brand{font-weight:850;letter-spacing:.1em}.brand span{color:var(--gold);margin-right:9px}.nav button{padding:7px 13px}.outline{border:1px solid var(--line);border-radius:10px;background:#261c3b;color:var(--cream)}.outline:hover{border-color:var(--gold)}
+.hero{text-align:center;padding:28px 0 22px}.hero h1{font-size:clamp(40px,8vw,82px);letter-spacing:.04em;line-height:1.08;margin:0;color:var(--gold);text-shadow:0 5px #793a58,0 8px #22182e;font-weight:950}.hero p{margin:13px 0 0;color:var(--muted)}.scoreboard{display:grid;grid-template-columns:1fr 1fr;gap:14px}.player{display:flex;align-items:center;gap:14px;border:1px solid var(--line);background:#302547;border-radius:16px;padding:12px 16px;min-width:0}.player.active{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}.avatar{width:52px;aspect-ratio:1;display:grid;place-items:center;background:var(--gold);border-radius:14px;font-size:32px;flex:none}.player:nth-child(2) .avatar{background:#c4adff}.profile{flex:1;min-width:0}.profile strong{display:block}.meter{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:.87rem;color:var(--muted)}.fish{color:var(--mint)}.hearts{color:var(--pink);letter-spacing:.12em;white-space:nowrap}
+.table{margin:16px 0;border:1px solid var(--line);border-radius:24px;background:radial-gradient(circle at 50% 35%,#423462,var(--table) 75%);padding:18px clamp(12px,4vw,35px);box-shadow:0 14px 30px #170e255e}.table-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.table-head strong{color:var(--gold)}.table-head small{color:var(--muted);white-space:nowrap}#status{margin:4px 0 16px;color:var(--cream);min-height:3em}.cans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2.5vw,22px);width:min(620px,100%);margin:auto}.can{--card:#f6af68;--paper:#ffe1a1;min-width:0;min-height:138px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:2px solid #ffe4ae;border-radius:16px;padding:10px 3px;background:repeating-linear-gradient(-42deg,#ffffff15 0 6px,transparent 6px 17px),var(--card);color:#291936;box-shadow:0 5px #824f73;transition:transform .15s,box-shadow .15s}.can:nth-child(2){--card:#d0aaf0;--paper:#f2dcff;border-color:#edd6ff}.can:nth-child(3){--card:#9bd8c8;--paper:#cdf8e5;border-color:#d8fff0}.can:not(:disabled):hover{transform:translateY(-4px);box-shadow:0 9px #824f73}.can .can-icon{display:grid;place-items:center;width:54px;height:54px;border:2px solid #473554;border-radius:50%;background:var(--paper);font-size:30px;line-height:1}.can b{font-size:clamp(.86rem,2.5vw,1.12rem)}.can small{font-size:.75rem;font-weight:700}.can.danger{--card:#ff9bab;--paper:#ffd3dd;border-color:#ffccd6}.can.safe{--card:#b9e6a8;--paper:#e3ffd3;border-color:#e3ffd3}.can.empty{visibility:hidden}
+.tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px auto 0;width:min(620px,100%)}.tool{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;min-height:59px}.tool span{font-size:.71rem;color:var(--muted)}.tool[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--ink)}.tool[aria-pressed=true] span{color:var(--ink)}.tool:disabled{opacity:.55}.result{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;border-radius:12px;background:var(--cream);color:var(--ink);padding:10px 14px}.result[hidden]{display:none}.result button{background:var(--ink);color:var(--cream);border:0;border-radius:9px;padding:7px 13px;white-space:nowrap}.feed{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-bottom:22px}.panel{padding:12px 15px;border:1px solid var(--line);border-radius:14px;background:#261c3b}.panel h2,.panel summary{font-weight:800;font-size:.92rem;margin:0}.panel summary{cursor:pointer}.panel p,.panel ol{color:var(--muted);font-size:.8rem;margin:6px 0 0}.panel ol{list-style:none;padding:0}.panel li+li{margin-top:3px}.stats{display:block;color:var(--muted);font-size:.77rem;margin-top:5px}
+@media(max-width:550px){.hero{padding:24px 0 17px}.hero p{font-size:.88rem}.nav{height:52px}.nav button{font-size:.81rem}.scoreboard{gap:8px}.player{padding:9px;gap:7px}.avatar{width:33px;font-size:21px;border-radius:8px}.profile strong{font-size:.84rem}.meter{display:block;font-size:.72rem}.hearts{display:block}.table{margin:11px 0}.can{min-height:113px}.can .can-icon{width:39px;height:39px;font-size:22px}.feed{gap:8px;grid-template-columns:1fr}.table-head small{font-size:.75rem}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="nav"><div class="brand"><span aria-hidden="true">✦</span>CAT CAN CLASH</div><button class="outline" id="reset">新一局</button></header>
+  <main>
+    <div class="hero"><h1>罐头危机</h1><p>和电脑猫抢鱼。先集齐 5 条，或撑到对手先出局。</p></div>
+    <section class="scoreboard" aria-label="比分">
+      <div class="player" id="human"><div class="avatar" aria-hidden="true">😺</div><div class="profile"><strong>你</strong><div class="meter"></div></div></div>
+      <div class="player" id="bot"><div class="avatar" aria-hidden="true">😼</div><div class="profile"><strong>电脑猫</strong><div class="meter"></div></div></div>
+    </section>
+    <section class="table" aria-label="开罐桌">
+      <div class="table-head"><strong id="turn"></strong><small id="remaining"></small></div>
+      <p id="status" role="status"></p>
+      <div class="cans" id="cans">
+        <button class="can" data-slot="0"></button><button class="can" data-slot="1"></button><button class="can" data-slot="2"></button>
+      </div>
+      <div class="tools" aria-label="道具">
+        <button class="tool outline" data-tool="scan" aria-pressed="false"><b>🔎 探路</b><span></span></button>
+        <button class="tool outline" data-tool="swap" aria-pressed="false"><b>🔄 换罐</b><span></span></button>
+        <button class="tool outline" data-tool="shield" aria-pressed="false"><b>🛡️ 护盾</b><span></span></button>
+      </div>
+      <div class="result" id="result" hidden><strong id="outcome"></strong><button id="replay">再玩一局</button></div>
+    </section>
+    <div class="feed">
+      <section class="panel"><h2>开罐记录</h2><ol id="history"></ol></section>
+      <details class="panel"><summary>怎么玩</summary><p>每回合开一罐。鱼罐加 1 条鱼，辣椒罐扣 1 点生命，空罐直接交给下家。每回合最多用一个道具。探路能看一罐，换罐把一罐换到库存底，护盾挡住本回合选中那罐里的辣椒。</p></details>
+    </div>
+    <p class="stats" id="stats"></p>
+  </main>
+</div>
+<script>
+'use strict';
+const byId = (id) => document.getElementById(id);
+const cans = Array.from(document.querySelectorAll('.can'));
+const toolButtons = Array.from(document.querySelectorAll('.tool'));
+const contents = {
+  fish: { icon:'🐟', name:'鱼罐', effect:'获得 1 条鱼' },
+  chili: { icon:'🌶️', name:'辣椒罐', effect:'扣 1 点生命' },
+  empty: { icon:'🫙', name:'空罐', effect:'没有收获' }
+};
+const prompts = {
+  scan:'选一罐查看内容，随后可以开任意一罐。',
+  swap:'选一罐换掉，再选择要开的罐头。',
+  shield:'选择要用护盾打开的罐头。'
+};
+const storageKey = 'cat-can-clash-record-v1';
+let record = { wins:0, games:0 };
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey));
+  if (Number.isSafeInteger(saved?.wins) && Number.isSafeInteger(saved?.games) && saved.wins >= 0 && saved.games >= saved.wins) record = saved;
+} catch {}
+let game;
+let botTimer;
+function shuffle(items) {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+  return items;
+}
+function player(name) {
+  return { name, life:3, fish:0, tools:{ scan:2, swap:2, shield:1 } };
+}
+function newGame() {
+  clearTimeout(botTimer);
+  const bag = shuffle([...Array(10).fill('fish'), ...Array(8).fill('chili'), ...Array(5).fill('empty')]);
+  game = { bag, board:bag.splice(0,3), players:[player('你'),player('电脑猫')], turn:0, round:1,
+    mode:null, used:false, revealed:null, winner:null, history:[], moved:false };
+  note('新的一局开始了。');
+  render();
+}
+function note(message) {
+  game.history.unshift(message);
+  game.history.length = Math.min(game.history.length,4);
+}
+function render() {
+  const humanTurn = game.turn === 0 && game.winner === null;
+  game.players.forEach((participant,index) => {
+    const panel = byId(index === 0 ? 'human' : 'bot');
+    panel.classList.toggle('active',game.turn === index && game.winner === null);
+    panel.querySelector('.meter').innerHTML = '<span class="fish">🐟 '+ participant.fish +'/5</span><span class="hearts" aria-label="生命 '+participant.life+'/3">'+ '♥'.repeat(participant.life) + '♡'.repeat(3-participant.life)+'</span>';
+  });
+  byId('turn').textContent = game.winner === null ? (humanTurn ? '轮到你' : '电脑猫回合') : '本局结束';
+  byId('remaining').textContent = '第 '+game.round+' 轮 · 库存 '+game.bag.length+' 罐';
+  byId('status').textContent = game.winner !== null ? game.history[0] : humanTurn ?
+    (prompts[game.mode] ?? (game.revealed === null ? '选一罐打开，或先用一次道具。' : '你已经看过一罐，现在可以开任意一罐。')) : '电脑猫正在挑罐头…';
+  cans.forEach((button,index) => {
+    const type = game.board[index];
+    const revealed = index === game.revealed && type;
+    const data = revealed ? contents[type] : {icon:'🥫',name:'罐头 '+(index+1),effect:'待开启'};
+    button.className = 'can' + (!type ? ' empty' : revealed ? (type === 'chili' ? ' danger' : ' safe') : '');
+    button.disabled = !type || !humanTurn;
+    button.innerHTML = '<span class="can-icon" aria-hidden="true">'+data.icon+'</span><b>'+data.name+'</b><small>'+data.effect+'</small>';
+  });
+  toolButtons.forEach((button) => {
+    const key = button.dataset.tool;
+    const count = game.players[0].tools[key];
+    button.disabled = !humanTurn || game.used || count === 0 || (key === 'swap' && game.bag.length === 0);
+    button.setAttribute('aria-pressed',String(game.mode === key));
+    button.querySelector('span').textContent = '剩余 '+count+' 次';
+  });
+  byId('result').hidden = game.winner === null;
+  byId('outcome').textContent = game.winner === 0 ? '你赢了！' : '电脑猫赢了';
+  byId('history').replaceChildren(...game.history.map((message) => {
+    const row = document.createElement('li');
+    row.textContent = message;
+    return row;
+  }));
+  byId('stats').textContent = '本机战绩 · '+record.wins+' 胜 / '+record.games+' 局';
+}
+function finish(index) {
+  game.winner = index;
+  record.games++;
+  if (index === 0) record.wins++;
+  try { localStorage.setItem(storageKey,JSON.stringify(record)); } catch {}
+  render();
+  byId('replay').focus();
+}
+function openCan(slot, shielded = false) {
+  const type = game.board[slot];
+  const current = game.players[game.turn];
+  game.moved = true;
+  game.board[slot] = game.bag.shift() ?? null;
+  game.revealed = null;
+  if (type === 'fish') {
+    current.fish++;
+    note(current.name+'开出一条鱼。');
+    if (current.fish === 5) return finish(game.turn);
+  } else if (type === 'chili' && !shielded) {
+    current.life--;
+    note(current.name+'开到辣椒，失去 1 点生命。');
+    if (current.life === 0) return finish(1-game.turn);
+  } else {
+    note(current.name+(type === 'chili' ? '用护盾挡住了辣椒。' : '开到了空罐。'));
+  }
+  game.turn = 1-game.turn;
+  if (game.turn === 0) game.round++;
+  game.mode = null;
+  game.used = false;
+  render();
+  if (game.turn === 1) botTimer = setTimeout(takeBotTurn, 650);
+}
+function takeBotTurn() {
+  const bot = game.players[1];
+  const options = game.board.flatMap((type,index) => type ? [index] : []);
+  const randomSlot = (slots) => slots[Math.floor(Math.random()*slots.length)];
+  let choice = randomSlot(options);
+  if (bot.tools.shield && (bot.life === 1 || options.length === 1)) {
+    bot.tools.shield--;
+    openCan(choice,true);
+    return;
+  }
+  if (bot.tools.scan && (game.round >= 3 || bot.fish >= 4)) {
+    bot.tools.scan--;
+    note('电脑猫使用了探路。');
+    const alternatives = options.filter((slot) => slot !== choice);
+    if (alternatives.length && game.board[choice] === 'chili') choice = randomSlot(alternatives);
+  }
+  openCan(choice);
+}
+function selectCan(slot) {
+  if (game.turn !== 0 || game.winner !== null || !game.board[slot]) return;
+  const mode = game.mode;
+  if (!mode) return openCan(slot);
+  game.players[0].tools[mode]--;
+  game.used = true;
+  game.mode = null;
+  if (mode === 'shield') return openCan(slot,true);
+  if (mode === 'scan') {
+    game.revealed = slot;
+    note('你探到了'+contents[game.board[slot]].name+'。');
+  } else {
+    game.bag.push(game.board[slot]);
+    game.board[slot] = game.bag.shift();
+    note('你换掉了一个罐头。');
+  }
+  render();
+}
+for (const can of cans) can.addEventListener('click',() => selectCan(Number(can.dataset.slot)));
+for (const button of toolButtons) button.addEventListener('click',() => {
+  const mode = button.dataset.tool;
+  game.mode = game.mode === mode ? null : mode;
+  render();
+});
+byId('reset').addEventListener('click',() => {
+  if (game.winner !== null || !game.moved || window.confirm('结束当前这局，重新开始？')) newGame();
+});
+byId('replay').addEventListener('click',() => { newGame(); cans[0].focus(); });
+newGame();
+</script>
+</body>
+</html>
