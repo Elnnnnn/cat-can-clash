@@ -16,6 +16,7 @@
     spark:['💣','爆弹','事件牌。抽到时触发 15 秒公开倒计时，初始威力为 1。'],
     flare:['🔥','高压爆弹','事件牌。抽到时触发 15 秒公开倒计时，初始威力为 2。']
   };
+  const cardMarks={order:'⤨',bottom:'↴',reverse:'↶',choose:'◎',bury:'↓',trade:'⇄',cool:'❄',relay:'ϟ',heat:'✹'};
   const normalize=(code)=>code.replace(/[\s-]/g,'').toUpperCase();
   const valid=(code)=>/^[0-9A-F]{16}$/.test(code??'');
   const display=(code)=>code.match(/.{4}/g).join('-');
@@ -36,6 +37,7 @@
   let busy=false;
   let reading=false;
   let selected=null;
+  let selectedIndex=-1;
   let target='';
   let localDeadline=0;
   let retryAt=0;
@@ -66,7 +68,10 @@
     room=data;
     save('room',room.code);
     failures=0;
-    if (!room.hand.includes(selected)) {selected=null;target='';}
+    if (selected!==null && room.hand[selectedIndex]!==selected) {
+      selectedIndex=room.hand.indexOf(selected);
+      if (selectedIndex<0) {selected=null;target='';}
+    }
     if (changed) render();
   }
 
@@ -84,29 +89,39 @@
   }
 
   function renderHand() {
-    el('hand').replaceChildren(...room.hand.map((card)=>{
-      const [icon,name]=cards[card];
+    const hand=el('hand');
+    const focusedIndex=hand.contains(document.activeElement) ? document.activeElement.dataset.index : undefined;
+    hand.style.setProperty('--hand-count',room.hand.length);
+    hand.replaceChildren(...room.hand.map((card,index)=>{
+      const [,name]=cards[card];
       const button=document.createElement('button');
       button.className='card'+(tactics.includes(card)?'':' reaction');
       button.type='button';
-      button.setAttribute('aria-pressed',String(selected===card));
+      button.dataset.index=String(index);
+      button.setAttribute('aria-pressed',String(selectedIndex===index));
+      const distance=index-(room.hand.length-1)/2;
+      button.style.setProperty('--angle',(distance*3.8)+'deg');
+      button.style.setProperty('--drop',(distance*distance*1.65)+'px');
+      button.style.setProperty('--card-layer',index+1);
       const mark=document.createElement('i');
-      mark.textContent=icon;
+      mark.textContent=cardMarks[card];
       mark.setAttribute('aria-hidden','true');
       const title=document.createElement('b');
       title.textContent=name;
       const category=document.createElement('small');
       category.textContent=tactics.includes(card)?'战术牌':'反应牌';
-      button.append(mark,title,category);
+      button.append(title,mark,category);
       button.addEventListener('click',()=>{
         target=selected===card?target:'';
         selected=card;
-        for (const child of el('hand').children) child.setAttribute('aria-pressed',String(child.querySelector('b').textContent===name));
+        selectedIndex=index;
+        for (const child of hand.children) child.setAttribute('aria-pressed',String(child===button));
         renderDetail();
       });
       return button;
     }));
-    if (!room.hand.length) el('hand').textContent='手牌已用完';
+    if (!room.hand.length) hand.textContent='手牌已用完';
+    if (focusedIndex!==undefined) hand.children[focusedIndex]?.focus({preventScroll:true});
     renderDetail();
   }
 
@@ -148,12 +163,18 @@
       : phase==='finished' ? (winner===null?'本局结束。':winner===you?'你是最后的幸存者！':players[winner].name+' 获胜！')
       : count<2?'复制邀请链接。至少两人加入后即可开局。':'玩家已到齐，房主可以开局。';
     el('table').classList.toggle('danger',inCrisis);
+    el('table').classList.toggle('in-play',active);
     el('start').hidden=active || host!==you;
     el('start').disabled=busy || count<2;
     el('start').textContent=phase==='finished'?'再来一局':'开始对局';
     el('leave').disabled=busy;
-    el('draw').hidden=!(inTurn && up);
-    el('draw').disabled=busy || Boolean(peek.length) || performance.now()>=localDeadline;
+    el('draw-zone').hidden=!active;
+    el('draw').disabled=busy || !inTurn || !up || Boolean(peek.length) || performance.now()>=localDeadline;
+    el('draw').classList.toggle('empty-deck',room.stock===0);
+    el('draw-title').textContent=inTurn && up ? '抽一张牌' : '公共牌堆';
+    el('deck-count').textContent=room.stock+' 张';
+    el('fuse-marker').hidden=!inCrisis;
+    el('fuse-power').textContent=inCrisis ? '威力 '+crisis.pressure : '';
     el('peek').hidden=!peek.length;
     el('peek-cards').textContent=peek.map((card)=>cards[card][1]).join(' → ');
     el('keep').disabled=el('swap').disabled=busy || performance.now()>=localDeadline;
@@ -163,11 +184,17 @@
       if (p.left && !active) return [];
       const tile=document.createElement('div');
       tile.className='member'+(p.left||p.life===0?' out':'')+(inTurn&&actor===index?' active':'')+(inCrisis&&crisis.holder===index?' fuse':'');
-      const name=document.createElement('strong');
+      const marker=document.createElement('span');
+      marker.className='seat-icon';
+      marker.setAttribute('aria-hidden','true');
+      marker.textContent=inCrisis&&crisis.holder===index?'✷':inTurn&&actor===index?'▶':'•';
+      const details=document.createElement('div');
+      const name=document.createElement('b');
       name.textContent=p.name+(index===you?' · 你':'')+(index===host?' · 房主':'');
       const status=document.createElement('small');
       status.textContent=p.left?'已退出':phase==='lobby'?'已加入':p.life===0?'已出局':'♥'.repeat(p.life)+' · '+p.cards+' 张牌';
-      tile.append(name,status);
+      details.append(name,status);
+      tile.append(marker,details);
       return [tile];
     }));
     el('records').replaceChildren(...room.history.map((line)=>{
@@ -182,7 +209,7 @@
     if (!room || !['turn','crisis'].includes(room.phase)) {el('clock').textContent='';return;}
     const now=performance.now();
     const seconds=Math.max(0,Math.ceil((localDeadline-now)/1000));
-    el('clock').textContent='牌堆 '+room.stock+' 张 · '+seconds+' 秒'+(room.phase==='turn'?(room.direction===1?' · 顺时针':' · 逆时针'):'');
+    el('clock').textContent=seconds+' 秒'+(room.phase==='turn'?(room.direction===1?' · 顺时针':' · 逆时针'):'');
     if (seconds===0) {
       el('draw').disabled=el('play').disabled=el('keep').disabled=el('swap').disabled=true;
       if (!busy && !reading && now>=retryAt) {
@@ -199,7 +226,7 @@
     try {
       const result=await request(action,{code:room?.code,version:room?.version,...values});
       if (action==='leave') {
-        room=null; selected=null; target='';
+        room=null; selected=null; selectedIndex=-1; target='';
         save('room',null);
         el('link-fallback').hidden=true;
         history.replaceState(null,'',location.pathname);
